@@ -6,12 +6,17 @@ const ts = require('typescript');
 
 // Exercise the screen's actual handlers with controlled network completion.
 // Hooks and native views are replaced so this runs without a phone or backend.
-function screenHarness() {
+function screenHarness(runScanTimers = false) {
   const slots = [];
   let cursor = 0;
   const waiting = [];
   const alerts = [];
   const updates = [];
+  const inserted = [];
+  const calendar = {};
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(require.resolve('../lib/monthlyReminder.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, { exports: calendar, Date });
   const react = {
     useState(initial) {
       const index = cursor++;
@@ -39,10 +44,15 @@ function screenHarness() {
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
     'expo-image-picker': { launchImageLibraryAsync: async () => ({ assets: [{ uri: 'photo' }] }) },
     'expo-image-manipulator': { SaveFormat: { JPEG: 'jpeg' }, manipulateAsync: async () => ({ base64: 'image' }) },
-    '../lib/app': { useApp: () => ({ supabase: { functions: { invoke: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) } } }) },
+    '../lib/app': { useApp: () => ({ userId: 'me', nameOf: () => 'Me', logActivity: async () => {}, supabase: {
+      functions: { invoke: () => new Promise((resolve, reject) => waiting.push({ resolve, reject })) },
+      from: () => ({ insert: async (rows) => { inserted.push(...rows); return { error: null }; } }),
+    } }) },
     '../components/ReceiptCamera': { __esModule: true, default: 'ReceiptCamera' },
     '../lib/demo/mode': { isDemoMode: () => false },
-    '../lib/categories': { groupBy: () => [] },
+    '../lib/categories': { groupBy: () => [], categorize: () => 'Produce' },
+    '../lib/shelfLife': { estimateExpiry: () => null },
+    '../lib/monthlyReminder': calendar,
     '../lib/theme': { colors: {}, plural: (count, noun) => `${count} ${noun}` },
   };
   const exports = {};
@@ -50,12 +60,51 @@ function screenHarness() {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const components = new Proxy({}, { get: (_, name) => String(name) });
-  vm.runInNewContext(source, { exports, require: name => services[name] ?? components, setTimeout: () => 1, clearTimeout() {} });
+  vm.runInNewContext(source, { exports, require: name => services[name] ?? components, setTimeout: (fn, ms) => { if (runScanTimers && (ms === 160 || ms === 400)) fn(); return 1; }, clearTimeout() {} });
   return {
-    waiting, alerts, updates,
+    waiting, alerts, updates, inserted,
     render() { cursor = 0; return exports.default({ onSaved() {} }); },
   };
 }
+
+for (const purchased_at of ['2026-11-12', undefined]) {
+  test(`receipt save preserves ${purchased_at ? 'the actual purchase date' : 'unknown dates without using creation time'}`, async () => {
+    const screen = screenHarness(true);
+    const scan = find(screen.render(), 'Button', 'Upload from photos').props.onPress();
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    screen.waiting[0].resolve({ data: { items: [{ name: 'Apples' }], purchased_at }, error: null });
+    await scan;
+    assert.equal(screen.alerts.length, 0, JSON.stringify(screen.alerts));
+    await find(screen.render(), 'Screen').props.footer.props.onPress();
+    assert.equal(screen.inserted.length, 1);
+    const localToday = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+    assert.equal(screen.inserted[0].purchased_at, purchased_at ?? localToday);
+    assert.equal(screen.inserted[0].purchase_date_source, purchased_at ? 'receipt' : 'receipt_assumed_today');
+  });
+}
+
+test('non-consumables stay out of pantry data unless the user explicitly includes them', async () => {
+  const screen = screenHarness(true);
+  const scan = find(screen.render(), 'Button', 'Upload from photos').props.onPress();
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+  screen.waiting[0].resolve({ data: {
+    items: [{ name: 'Apples', is_food: true }],
+    skipped: [{ name: 'Paper towels', reason: 'Non-food' }],
+  }, error: null });
+  await scan;
+  assert.equal(find(screen.render(), 'Screen').props.footer.props.label, 'Add 1 item to pantry');
+  assert.equal(find(screen.render(), 'Segmented').props.value, 'food');
+  find(screen.render(), 'Segmented').props.onChange('all');
+  const include = find(screen.render(), 'TextLink', 'Include');
+  assert.ok(include);
+  include.props.onPress();
+  assert.equal(find(screen.render(), 'Screen').props.footer.props.label, 'Add 2 item to pantry');
+  await find(screen.render(), 'Screen').props.footer.props.onPress();
+  assert.equal(screen.inserted.length, 2);
+  const towels = screen.inserted.find((item) => item.name === 'Paper towels');
+  assert.equal(towels.is_food, false);
+  assert.equal(towels.category, 'Other');
+});
 
 function find(node, type, label) {
   if (!node || typeof node !== 'object') return undefined;

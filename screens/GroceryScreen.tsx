@@ -6,7 +6,7 @@ import RestingBuddy from '../components/RestingBuddy';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../lib/app';
 import { categorize, groupBy } from '../lib/categories';
-import { colors, fonts } from '../lib/theme';
+import { colors, daysLeft, fonts } from '../lib/theme';
 import { fraction, Item, ITEM_COLUMNS, unitWord } from '../lib/items';
 import {
   Button, Card, CategoryIcon, CategoryPill, Checkbox, Chip, ChipRow, EmptyText, IconButton, ProgressBar, Screen, Sheet,
@@ -146,8 +146,8 @@ export default function GroceryScreen() {
         <View style={{ paddingRight: width < 360 ? 118 : 90 }}>
           <Title size={width < 360 ? 24 : 32}>Grocery List</Title>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="people-outline" size={13} color={colors.brownLight} />
-            <T size={12} numberOfLines={1} weight="semibold" color={colors.brownLight} style={{ flex: 1 }}>{circle ? `${circle.name} · shared` : 'Just you'}</T>
+            <Ionicons name="people-outline" size={14} color={colors.walnut} />
+            <T size={12} numberOfLines={1} weight="semibold" color={colors.walnut} style={{ flex: 1 }}>{circle ? `${circle.name} · shared` : 'Just you'}</T>
           </View>
         </View>
 
@@ -186,7 +186,7 @@ export default function GroceryScreen() {
                   onPress={() => startAdd(s)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: colors.linePaper }}
                 >
-                  <CategoryIcon name={s} category={categorize(s)} size={27} />
+                  <CategoryIcon name={s} category={categorize(s)} size={27} days={null} />
                   <T size={13} weight="semibold" style={{ flex: 1 }}>
                     {startsWith ? (
                       <>
@@ -217,7 +217,7 @@ export default function GroceryScreen() {
               const left = (l.amount_left ?? 1) * (l.quantity ?? 1);
               return (
                 <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 10, backgroundColor: colors.field }}>
-                  <CategoryIcon name={l.name} category={l.category || categorize(l.name)} size={25} />
+                  <CategoryIcon name={l.name} category={l.category || categorize(l.name)} size={25} days={daysLeft(l.expires_at)} />
                   <T size={13} weight="bold" style={{ flex: 1 }}>{l.name}</T>
                   <T size={11} weight="regular" color={colors.brownLight}>{(l.amount_left ?? 1) < 0.25 ? 'Almost out' : `${fraction(left)} ${unitWord(l.unit, left)} left`}</T>
                   <IconButton icon="add" variant="sage" size={24} onPress={() => addLow([l])} />
@@ -230,7 +230,7 @@ export default function GroceryScreen() {
           <Card tone="field" style={{ gap: 10, padding: 12, borderRadius: 20 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               <T size={12} weight="heavy">{`${done} of ${rows.length}`}</T>
-              <View style={{ flex: 1 }}><ProgressBar value={rows.length ? done / rows.length : 0} color={colors.sage} /></View>
+              <View style={{ flex: 1 }}><ProgressBar value={rows.length ? done / rows.length : 0} color={colors.sage} trackColor={colors.sand} /></View>
               {done ? <TextLink label="Clear checked" size={11} color={colors.walnut} onPress={() => remove(rows.filter((r) => r.checked).map((r) => r.id))} /> : null}
             </View>
             {groups.map((g) => (
@@ -241,12 +241,12 @@ export default function GroceryScreen() {
                     <SwipeRow key={r.id} onAction={() => remove([r.id])}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, backgroundColor: colors.field, borderBottomWidth: 0.5, borderColor: colors.linePaper }}>
                         <Checkbox checked={r.checked} onPress={() => toggle(r)} />
-                        <View style={{ opacity: r.checked ? 0.5 : 1 }}><CategoryIcon name={r.name} category={g.category} size={24} /></View>
+                        <View style={{ opacity: r.checked ? 0.5 : 1 }}><CategoryIcon name={r.name} category={g.category} size={24} days={null} /></View>
                         <Pressable onPress={() => toggle(r)} style={{ flex: 1 }}>
-                          <T size={13} weight="bold" color={r.checked ? colors.brownLight : colors.ink} strike={r.checked}>{r.name}</T>
-                          <T size={10} weight="regular" color={colors.brownLight}>{'Added by ' + (r.added_by === userId ? 'you' : nameOf(r.added_by))}</T>
+                          <T size={14} weight="bold" color={r.checked ? colors.brownLight : colors.ink} strike={r.checked}>{r.name}</T>
+                          <T size={11} weight="regular" color={colors.brownLight}>{'Added by ' + (r.added_by === userId ? 'you' : nameOf(r.added_by))}</T>
                         </Pressable>
-                        {r.quantity && r.quantity !== '1' ? <T size={11} weight="regular" color={colors.brownLight}>{r.quantity}</T> : null}
+                        {r.quantity && r.quantity !== '1' ? <T size={12} weight="regular" color={colors.brownLight}>{r.quantity}</T> : null}
 
                       </View>
                     </SwipeRow>
@@ -265,7 +265,7 @@ export default function GroceryScreen() {
         {adding ? (
           <>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-              <CategoryIcon category={categorize(adding.name)} size={56} />
+              <CategoryIcon category={categorize(adding.name)} size={56} days={null} />
               <View style={{ gap: 4 }}>
                 <Title size={25} color={colors.ink}>{adding.name}</Title>
                 <Tag label={categorize(adding.name)} tone="kraft" />

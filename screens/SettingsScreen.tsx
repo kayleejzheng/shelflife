@@ -3,7 +3,7 @@ import { useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Alert, Linking, View } from 'react-native';
 import { useApp } from '../lib/app';
-import { setReminders } from '../lib/notifications';
+import { notificationPermission, setReminders } from '../lib/notifications';
 import { colors, SUPPORT_EMAIL } from '../lib/theme';
 import { Button, Card, Divider, Header, NavRow, Screen, SectionLabel, T, Toggle } from '../components/ui';
 import PromptModal, { PromptField } from '../components/PromptModal';
@@ -18,14 +18,20 @@ export default function SettingsScreen() {
 
   async function toggleNotifications(on: boolean) {
     setNotifications(on);
-    const ok = await setReminders(on).catch(() => false);
+    const ok = !on || await notificationPermission(true).catch(() => false);
     if (on && !ok) {
       setNotifications(false);
       Alert.alert('Notifications are off', 'Allow notifications for Expo Go in your phone settings to get reminders.');
       return;
     }
-    await supabase.from('profiles').update({ notifications: on }).eq('id', userId);
-    refresh();
+    const { error } = await supabase.from('profiles').update({ notifications: on }).eq('id', userId);
+    if (error) {
+      setNotifications(profile?.notifications ?? false);
+      Alert.alert('Could not save notification preference', error.message);
+      return;
+    }
+    await setReminders(on, userId, false).catch(() => Alert.alert('Could not update device reminders', 'Your preference is saved. Open the app again to retry.'));
+    await refresh();
   }
 
   const forms: Record<Exclude<Editing, null>, { title: string; fields: PromptField[] }> = {

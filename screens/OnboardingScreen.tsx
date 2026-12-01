@@ -124,7 +124,7 @@ export default function OnboardingScreen() {
       }
       const { error } = await supabase.from('profiles').update({ onboarded: true, notifications: true }).eq('id', userId);
       if (error) throw error;
-      setReminders(true); // daily expiring + weekly check-in reminders
+      await setReminders(true, userId).catch((error) => console.warn('Could not schedule reminders', error));
       await refresh();
     } catch (e) {
       Alert.alert('Could not finish', e instanceof Error ? e.message : String(e));

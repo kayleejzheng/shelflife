@@ -61,7 +61,7 @@ export default function ReviewScreen() {
 
   return <View style={{ flex: 1, backgroundColor: colors.green }}>
     <StatusBar style="light" />
-    <Pattern tint="#657564" opacity={0.6} />
+    <Pattern tint="#9DB29C" opacity={1} />
     <View style={{ paddingHorizontal: padding, paddingTop: insets.top + 16 }}>
       <View accessibilityLabel={`Review slide ${active + 1} of ${pages}`} style={{ flexDirection: 'row', gap: 6 }}>
         {Array.from({ length: pages }, (_, i) => <Pressable key={i} accessibilityRole="button" accessibilityLabel={`Review slide ${i + 1}`} onPress={() => setPage(i)} hitSlop={{ top: 10, bottom: 10 }} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= active ? colors.cream : 'rgba(243,234,219,0.3)' }} />)}

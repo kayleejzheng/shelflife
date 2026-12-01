@@ -12,6 +12,7 @@ export const colors = {
   walnut: '#5C3C25',      // Brown/Walnut
   ink: '#2B1D14',         // Brown/Ink (main text)
   sage: '#8FB08F',        // Green/Sage (primary buttons)
+  sand: '#DCC595',        // Tan/Sand (progress track in the Figma)
   forest: '#26462E',      // Green/Forest (text on sage)
   green: '#354A39',       // Dark Green (titles, review stories)
   amberTint: '#F3DDA3',

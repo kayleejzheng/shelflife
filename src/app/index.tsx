@@ -5,6 +5,8 @@ import { useFonts } from 'expo-font';
 import { liveAuth } from '../../lib/supabase';
 import { AppProvider, Route, RouteName, Tab, useApp } from '../../lib/app';
 import { onReminderTap } from '../../lib/notifications';
+import type { ReminderTarget } from '../../lib/monthlyReminder';
+import { useReminders } from '../../lib/useReminders';
 import { colors } from '../../lib/theme';
 import TabBar from '../../components/TabBar';
 import LoginScreen from '../../screens/LoginScreen';
@@ -40,6 +42,7 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState<Tab>('pantry');
   const [stack, setStack] = useState<Route[]>([]);
+  const [monthlyMonth, setMonthlyMonth] = useState<string | undefined>();
   useEffect(() => { const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (stack.length) { setStack((previous) => previous.slice(0, -1)); return true; } if (tab !== 'pantry') { setTab('pantry'); return true; } return false; }); return () => subscription.remove(); }, [stack.length, tab]);
   const [fontsLoaded] = useFonts({
     PlaypenSans_600SemiBold: require('../../assets/fonts/PlaypenSans-SemiBold.ttf'),
@@ -58,6 +61,7 @@ export default function App() {
     const { data: listener } = liveAuth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       if (!newSession) {
+        setMonthlyMonth(undefined);
         setStack([]);
         setTab('pantry');
       }
@@ -68,21 +72,17 @@ export default function App() {
   const push = useCallback((name: RouteName, params?: unknown) => setStack((s) => [...s, { name, params }]), []);
   const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   const goTab = useCallback((t: Tab) => {
+    setMonthlyMonth(undefined);
     setStack([]);
     setTab(t);
   }, []);
 
-  // Tapping a reminder notification opens the right screen
-  useEffect(
-    () =>
-      onReminderTap((screen) => {
-        if (screen === 'checkin') {
-          setTab('pantry');
-          setStack([{ name: 'checkin' }]);
-        } else goTab('pantry');
-      }),
-    [goTab]
-  );
+  const openReminder = useCallback((target: ReminderTarget) => {
+    if (target.userId && target.userId !== session?.user.id) return;
+    goTab('pantry');
+    if (target.screen === 'checkin') setStack([{ name: 'checkin' }]);
+    else if (target.month) setMonthlyMonth(target.month);
+  }, [goTab, session?.user.id]);
 
   if (!fontsLoaded || !authReady) return <Loading />;
   const activeSession = session;
@@ -91,14 +91,16 @@ export default function App() {
   const top = stack[stack.length - 1];
   return (
     <AppProvider key={activeSession.user.id} session={activeSession} push={push} pop={pop} goTab={goTab} params={top?.params}>
-      <Main tab={tab} top={top} goTab={goTab} />
+      <Main tab={tab} top={top} goTab={goTab} monthlyMonth={monthlyMonth} openReminder={openReminder} />
     </AppProvider>
   );
 }
 
-function Main({ tab, top, goTab }: { tab: Tab; top?: Route; goTab: (t: Tab) => void }) {
+function Main({ tab, top, goTab, monthlyMonth, openReminder }: { tab: Tab; top?: Route; goTab: (t: Tab) => void; monthlyMonth?: string; openReminder: (target: ReminderTarget) => void }) {
   const { loaded, profile } = useApp();
   const [immersiveScan, setImmersiveScan] = useState(false);
+  useReminders();
+  useEffect(() => onReminderTap(openReminder), [openReminder]);
   if (!loaded) return <Loading />;
   if (profile && !profile.onboarded) return <OnboardingScreen />;
 
@@ -116,7 +118,7 @@ function Main({ tab, top, goTab }: { tab: Tab; top?: Route; goTab: (t: Tab) => v
   else if (tab === 'meals') content = <MealsScreen />;
   else if (tab === 'grocery') content = <GroceryScreen />;
   else if (tab === 'profile') content = <ProfileScreen />;
-  else content = <InventoryScreen />;
+  else content = <InventoryScreen key={monthlyMonth ?? 'all'} monthlyMonth={monthlyMonth} />;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>

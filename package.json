@@ -54,7 +54,7 @@
     "ios": "expo start --ios",
     "web": "expo start --web",
     "lint": "expo lint components lib screens src --no-cache",
-    "test": "node --test tests/buddy.test.cjs tests/demo.test.cjs tests/scan.test.cjs tests/design.test.cjs"
+    "test": "node --test tests/buddy.test.cjs tests/demo.test.cjs tests/scan.test.cjs tests/design.test.cjs tests/monthly-reminder.test.cjs tests/gemini.test.cjs"
   },
   "private": true
 }

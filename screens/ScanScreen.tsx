@@ -5,12 +5,13 @@ import * as ImagePicker from 'expo-image-picker';
 import { Image as ExpoImage } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Animated, BackHandler, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import ItemEditSheet from '../components/ItemEditSheet';
 import ReceiptCamera from '../components/ReceiptCamera';
 import RestingBuddy from '../components/RestingBuddy';
 import {
-  Button, Card, CategoryIcon, CategoryPill, DashedButton, Header, Screen, SwipeRow, T, Tag, TextLink, Title, Toast,
+  Button, Card, CategoryIcon, CategoryPill, DashedButton, Header, Screen, Segmented, SwipeRow, T, Tag, TextLink, Title, Toast,
 } from '../components/ui';
 import { useApp } from '../lib/app';
 import { categorize, groupBy } from '../lib/categories';
@@ -18,10 +19,13 @@ import { qtyLabel } from '../lib/items';
 import { estimateExpiry } from '../lib/shelfLife';
 import { colors, plural, daysLeft } from '../lib/theme';
 import { isDemoMode } from '../lib/demo/mode';
+import { validPurchaseDate } from '../lib/monthlyReminder';
 
-type ScannedItem = { key: string; name: string; rawName: string | null; quantity: number; unit: string | null; expires_at: string | null; category: string };
+type ScannedItem = { key: string; name: string; rawName: string | null; quantity: number; unit: string | null; expires_at: string | null; category: string; is_food?: boolean };
 type Skipped = { name: string; reason: 'Non-food' | 'Not sure'; suggestion?: string };
 type Mode = 'idle' | 'camera' | 'reading' | 'review';
+type ScanFilter = 'food' | 'all';
+function todayLocalDate() { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`; }
 
 let keyCounter = 0;
 function makeItem(name: string, rawName: string | null = null): ScannedItem {
@@ -39,9 +43,13 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
   const [selecting, setSelecting] = useState(false);
   const [step, setStep] = useState(0); // 0 reading text, 1 finding items, 2 matching
   const [items, setItems] = useState<ScannedItem[]>([]);
+  const [purchasedAt, setPurchasedAt] = useState<string | null>(null);
+  const [receiptScanned, setReceiptScanned] = useState(false);
+  const [purchaseDateAssumed, setPurchaseDateAssumed] = useState(false);
   const [found, setFound] = useState<ScannedItem[]>([]); // revealed one by one while "reading"
   const [skipped, setSkipped] = useState<Skipped[]>([]);
   const [showSkipped, setShowSkipped] = useState(true);
+  const [scanFilter, setScanFilter] = useState<ScanFilter>('food');
   const [saving, setSaving] = useState(false);
   const [edit, setEdit] = useState<ScannedItem | null>(null);
   const [isNew, setIsNew] = useState(false);
@@ -61,6 +69,9 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
   }, [mode, scanLine]);
 
   function cancelScan() {
+    setPurchasedAt(null);
+    setPurchaseDateAssumed(false);
+    setReceiptScanned(false);
     run.current++;
     setSelecting(false);
     setMode('idle');
@@ -89,7 +100,8 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
         ? { canceled: false, assets: [{ uri: capturedUri! }] }
         : await ImagePicker.launchImageLibraryAsync({ quality: 1, mediaTypes: ['images'] });
       if (result?.canceled || request !== run.current) return;
-      setMode('reading'); setStep(0); setFound([]);
+      setMode('reading'); setStep(0); setFound([]); setPurchasedAt(null); setReceiptScanned(false); setPurchaseDateAssumed(false);
+      setScanFilter('food');
       const small = result ? await ImageManipulator.manipulateAsync(result.assets![0].uri, [{ resize: { width: 1200 } }], { compress: 0.6, format: ImageManipulator.SaveFormat.JPEG, base64: true }) : { base64: 'local-sample-receipt' };
       if (request !== run.current) return;
       if (!small.base64) throw new Error('Could not prepare this photo. Try another image.');
@@ -103,7 +115,11 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
         throw new Error(details);
       }
       if (!data || !Array.isArray(data.items)) throw new Error('Could not read the scan results. Try a clearer receipt photo.');
-      const scanned: ScannedItem[] = data.items.filter((item: { name?: unknown }) => typeof item.name === 'string' && item.name.trim()).map((item: { name: string; rawName?: string }) => makeItem(item.name, item.rawName ?? null));
+      const scannedDate = validPurchaseDate(data.purchased_at) ? data.purchased_at : null;
+      setPurchasedAt(scannedDate ?? todayLocalDate());
+      setPurchaseDateAssumed(!scannedDate);
+      setReceiptScanned(true);
+      const scanned: ScannedItem[] = data.items.filter((item: { name?: unknown }) => typeof item.name === 'string' && item.name.trim()).map((item: { name: string; rawName?: string; is_food?: boolean; category?: string }) => ({ ...makeItem(item.name, item.rawName ?? null), category: typeof item.category === 'string' ? item.category : categorize(item.name), ...(item.is_food === true ? { is_food: true } : {}) }));
       setStep(1);
       for (let index = 0; index < scanned.length; index++) {
         await new Promise((resolve) => setTimeout(resolve, 160));
@@ -120,10 +136,15 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
     }
   }
 
-  function addSkipped(index: number) {
-    const s = skipped[index];
+  function addSkipped(s: Skipped) {
     setItems((prev) => [...prev, makeItem(s.suggestion || s.name, s.name)]);
-    setSkipped((prev) => prev.filter((_, i) => i !== index));
+    setSkipped((prev) => prev.filter((item) => item !== s));
+  }
+
+  function includeNonConsumable(s: Skipped) {
+    const item = makeItem(s.suggestion || s.name, s.name);
+    setItems((prev) => [...prev, { ...item, category: 'Other', is_food: false }]);
+    setSkipped((prev) => prev.filter((entry) => entry !== s));
   }
 
   function openNew() {
@@ -160,13 +181,18 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
     if (!items.length) return;
     setSaving(true);
     const { error } = await supabase.from('items').insert(
-      items.map((it) => ({ name: it.name, quantity: it.quantity, unit: it.unit, expires_at: it.expires_at, category: it.category }))
+      items.map((it) => ({ name: it.name, quantity: it.quantity, unit: it.unit, expires_at: it.expires_at, category: it.category,
+        ...(typeof it.is_food === 'boolean' ? { is_food: it.is_food } : {}),
+        ...(receiptScanned && purchasedAt ? { purchased_at: purchasedAt, purchase_date_source: purchaseDateAssumed ? 'receipt_assumed_today' : 'receipt' } : {}) }))
     );
     setSaving(false);
     if (error) return Alert.alert('Save failed', error.message);
     logActivity(`${nameOf(userId)} added ${plural(items.length, 'item')}`);
     setItems([]);
     setSkipped([]);
+    setPurchasedAt(null);
+    setPurchaseDateAssumed(false);
+    setReceiptScanned(false);
     setMode('idle');
     onSaved();
   }
@@ -206,30 +232,69 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
   // ---------- Reading ----------
   if (mode === 'reading') {
     const steps = ['Reading text', 'Finding items', 'Matching to your pantry'];
+    const panelWidth = Math.max(224, width - 48);
+    const receiptWidth = Math.min(150, Math.max(112, panelWidth * 0.43));
+    const calloutItems = found.slice(-6);
     return (
       <Screen>
         <Header title="" onBack={() => { if (!saving) cancelScan(); }} />
         <Title size={29} color={colors.green} center>Reading your receipt...</Title>
-        <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
-          <View style={{ width: 150, height: 250, backgroundColor: colors.cream, borderRadius: 6, borderWidth: 1, borderColor: colors.linePaper, padding: 12, gap: 9, overflow: 'hidden' }}>
-            {Array.from({ length: 12 }, (_, i) => (
-              <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <View style={{ width: `${45 + ((i * 17) % 35)}%`, height: 5, borderRadius: 3, backgroundColor: colors.linePaper }} />
-                <View style={{ width: 18, height: 5, borderRadius: 3, backgroundColor: colors.linePaper }} />
-              </View>
-            ))}
+        <View style={{ width: panelWidth, height: 250, alignSelf: 'center', flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+          <View style={{ width: receiptWidth, height: 250, backgroundColor: colors.cream, borderRadius: 9, borderWidth: 1, borderColor: colors.linePaper, padding: 10, overflow: 'hidden', shadowColor: colors.walnut, shadowOpacity: 0.12, shadowRadius: 7, shadowOffset: { width: 0, height: 3 }, elevation: 2 }}>
+            <View style={{ alignItems: 'center', paddingBottom: 7, borderBottomWidth: 1, borderBottomColor: colors.linePaper }}>
+              <T size={8} weight="heavy" color={colors.walnut} style={{ letterSpacing: 1 }}>RECEIPT SCAN</T>
+              <T size={7} weight="regular" color={colors.brownLight}>Finding your groceries</T>
+            </View>
+            <View style={{ gap: 4, marginTop: 8 }}>
+              {Array.from({ length: 9 }, (_, index) => {
+                const item = calloutItems[index];
+                return (
+                  <View key={item?.key ?? `receipt-line-${index}`} style={{ height: 18, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 4, paddingHorizontal: 4, borderRadius: 4, backgroundColor: item ? 'rgba(143,176,143,0.24)' : 'transparent' }}>
+                    {item ? (
+                      <>
+                        <T size={8} weight="semibold" color={colors.ink} numberOfLines={1} style={{ flex: 1 }}>{item.rawName || item.name}</T>
+                        <Ionicons name="checkmark" size={10} color={colors.forest} />
+                      </>
+                    ) : (
+                      <>
+                        <View style={{ width: `${45 + ((index * 17) % 35)}%`, height: 4, borderRadius: 2, backgroundColor: colors.linePaper }} />
+                        <View style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: colors.linePaper }} />
+                      </>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
             <Animated.View
               style={{
-                position: 'absolute', left: 0, right: 0, height: 22, backgroundColor: 'rgba(143,176,143,0.45)',
-                transform: [{ translateY: scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 228] }) }],
+                position: 'absolute', left: 0, right: 0, top: 28, height: 17, backgroundColor: 'rgba(143,176,143,0.25)',
+                borderTopWidth: 1, borderBottomWidth: 1, borderColor: 'rgba(38,70,46,0.45)',
+                transform: [{ translateY: scanLine.interpolate({ inputRange: [0, 1], outputRange: [0, 206] }) }],
               }}
             />
           </View>
-          <View style={{ flex: 1, gap: 8 }}>
-            {found.slice(-6).map((f) => (
-              <View key={f.key} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.kraft, borderRadius: 10, borderWidth: 1, borderColor: colors.line, padding: 6 }}>
-                <CategoryIcon days={daysLeft(f.expires_at)} name={f.name} category={f.category} size={20} />
-                <T size={11} weight="bold" numberOfLines={1} style={{ flex: 1 }}>{f.name}</T>
+          <Svg pointerEvents="none" width={panelWidth} height={250} style={{ position: 'absolute', top: 0, left: 0 }}>
+            {calloutItems.map((item, index) => {
+              const sourceY = 45 + index * 22;
+              const targetY = 18 + index * 41;
+              const color = index % 2 ? colors.amber : colors.forest;
+              return (
+                <G key={item.key}>
+                  <Path key={`trace-${item.key}`} d={`M ${receiptWidth} ${sourceY} C ${receiptWidth + 5} ${sourceY}, ${receiptWidth + 7} ${targetY}, ${receiptWidth + 12} ${targetY}`} fill="none" stroke={color} strokeWidth={1.5} strokeDasharray="2 2" strokeLinecap="round" />
+                  <Circle key={`receipt-dot-${item.key}`} cx={receiptWidth} cy={sourceY} r={2.5} fill={color} />
+                  <Circle key={`item-dot-${item.key}`} cx={receiptWidth + 12} cy={targetY} r={2.5} fill={color} />
+                </G>
+              );
+            })}
+          </Svg>
+          <View style={{ flex: 1, gap: 5 }}>
+            {calloutItems.map((item) => (
+              <View key={item.key} style={{ height: 36, flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: colors.kraft, borderRadius: 10, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 5 }}>
+                <CategoryIcon days={daysLeft(item.expires_at)} name={item.name} category={item.category} size={22} />
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T size={10} weight="bold" numberOfLines={1}>{item.name}</T>
+                  <T size={8} weight="semibold" numberOfLines={1} color={colors.brownLight}>{item.category}</T>
+                </View>
               </View>
             ))}
           </View>
@@ -253,6 +318,8 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
 
   // ---------- Review ----------
   const groups = groupBy(items, (i) => i.category);
+  const nonConsumables = skipped.filter((s) => s.reason === 'Non-food');
+  const uncertain = skipped.filter((s) => s.reason === 'Not sure');
   return (
     <View style={{ flex: 1 }}>
     <Screen
@@ -266,6 +333,7 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
       }
     >
       <Header title="Review items" onBack={() => { if (!saving) cancelScan(); }} subtitle="Tap an item to edit it. Swipe right to remove it." />
+      <Segmented options={[{ key: 'food', label: 'Food only' }, { key: 'all', label: 'All scanned items' }]} value={scanFilter} onChange={setScanFilter} />
       {items.length ? (
         <Card style={{ gap: 4 }}>
           {groups.map((g) => (
@@ -292,24 +360,48 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
       )}
       <DashedButton label="Add a missing item" onPress={openNew} />
 
-      {skipped.length ? (
+      {scanFilter === 'food' && skipped.length ? (
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <View style={{ flex: 1 }}>
+            <T size={13} weight="heavy">{`Skipped (${skipped.length})`}</T>
+            <T size={11} weight="regular" color={colors.brownLight}>Non-food and unclear lines are outside the food list.</T>
+          </View>
+          <TextLink label="Review all" onPress={() => setScanFilter('all')} />
+        </Card>
+      ) : null}
+
+      {scanFilter === 'all' && nonConsumables.length ? (
         <Card style={{ gap: 6 }}>
           <Pressable onPress={() => setShowSkipped((s) => !s)} style={{ flexDirection: 'row', alignItems: 'center' }}>
             <View style={{ flex: 1 }}>
-              <T size={13} weight="heavy">{`Skipped (${skipped.length})`}</T>
-              <T size={11} weight="regular" color={colors.brownLight}>Non-food or unclear lines on the receipt</T>
+              <T size={13} weight="heavy">{`Not consumables (${nonConsumables.length})`}</T>
+              <T size={11} weight="regular" color={colors.brownLight}>Left out of your pantry unless you include them</T>
             </View>
             <Ionicons name={showSkipped ? 'chevron-up' : 'chevron-down'} size={17} color={colors.walnut} />
           </Pressable>
           {showSkipped
-            ? skipped.map((s, i) => (
+            ? nonConsumables.map((s, i) => (
                 <View key={`${s.name}${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
                   <T size={13} weight="bold" style={{ flex: 1 }} numberOfLines={1}>{s.name}</T>
-                  {s.reason === 'Not sure' ? <TextLink label="Add" onPress={() => addSkipped(i)} /> : null}
-                  <Tag label={s.reason} tone={s.reason === 'Not sure' ? 'amber' : 'kraft'} />
+                  <TextLink label="Include" onPress={() => includeNonConsumable(s)} />
+                  <Tag label="Not consumable" tone="kraft" />
                 </View>
               ))
             : null}
+        </Card>
+      ) : null}
+
+      {scanFilter === 'all' && uncertain.length ? (
+        <Card style={{ gap: 6 }}>
+          <T size={13} weight="heavy">{`Not sure (${uncertain.length})`}</T>
+          <T size={11} weight="regular" color={colors.brownLight}>Unclear receipt lines are left out unless you add them.</T>
+          {uncertain.map((s, i) => (
+            <View key={`${s.name}${i}`} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 4 }}>
+              <T size={13} weight="bold" style={{ flex: 1 }} numberOfLines={1}>{s.name}</T>
+              <TextLink label="Add" onPress={() => addSkipped(s)} />
+              <Tag label="Not sure" tone="amber" />
+            </View>
+          ))}
         </Card>
       ) : null}
 

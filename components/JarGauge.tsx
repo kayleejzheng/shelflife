@@ -26,9 +26,9 @@ export default function JarGauge({ fill, width = 32, height = 46, tone = 'sage',
         {/* Glass lifts the surface underneath slightly; it never paints a white cutout. */}
         <Path d={glass.glass} fill={glass.glassColor} opacity={0.10} />
         <G clipPath={`url(#${clipId})`}><Rect x={0} y={fillTop} width={glass.width} height={glass.bodyHeight * amount} fill={`url(#${clipId}fill)`} opacity={0.88} /></G>
-        <Path d={glass.outline} fill={glass.outlineColor} />
+        <Path d={glass.clip} fill="none" stroke={glass.outlineColor} strokeWidth={1.3} strokeLinejoin="round" strokeLinecap="round" />
         <Path d={glass.lid} fill={lidColor} />
-        <Path d={glass.lidOutline} fill={glass.lidOutlineColor} />
+        <Path d={glass.lid} fill="none" stroke={glass.lidOutlineColor} strokeWidth={1} strokeLinejoin="round" strokeLinecap="round" />
       </Svg>
       {children ? <View style={{ position: 'absolute', top: totalHeight * glass.bodyTop / glass.height, bottom: 2, left: 0, right: 0, alignItems: 'center', justifyContent: 'center' }}>{children}</View> : null}
       {/* Keep the original glass reflection above the fill and any Jar label. */}

@@ -15,6 +15,7 @@
   "bag-scan.png": "Original camera-screen mascot from PDF image 1720 with its transparency mask 1718. Positioned behind the receipt card.",
   "scan-background.jpg": "Original preblurred camera-screen image 1724. Its masked outer edge stays outside the viewport; geometry and tint match PDF form 1726.",
   "food-symbols.json": "Original filled vector outlines from icons.pdf: 21 item symbols and four category fallbacks. Status colors come from colors.pdf.",
+  "suggestion-bulb.json": "Original lightbulb vector and amber circle extracted from the Suggestions tile in Mockup 3.pdf.",
   "bag-neutral.png": "components.pdf original mascot image 38, with its original alpha mask. No new product trigger is inferred.",
   "bag-joyful.png": "components.pdf original mascot image 34, with its original alpha mask. No new product trigger is inferred.",
   "PlaypenSans-SemiBold.ttf": "Static Playpen Sans Semibold from expo/google-fonts, per typography.pdf; OFL license in assets/fonts.",

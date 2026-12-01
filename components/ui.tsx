@@ -6,7 +6,7 @@ import {
 } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import foodSymbols from '../assets/design/food-symbols.json';
-import { foodSymbol, foodTone } from '../lib/foodIcons';
+import { foodFallbackTone, foodSymbol, foodTone, hasFoodSymbol } from '../lib/foodIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { avatarColor, colors, fonts, initial } from '../lib/theme';
@@ -377,7 +377,7 @@ export function Tag({ label, tone = 'kraft', dot, center }: { label: string; ton
 
 // Category pill used as group headers ("Produce", "Dairy")
 export function CategoryPill({ label, count }: { label: string; count?: number }) {
-  if (count !== undefined) return <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 16, backgroundColor: colors.sageTint }}><CategoryIcon category={label} size={22} /><T size={12} weight="heavy">{label}</T><T size={11} color={colors.brownLight}>{count} {count === 1 ? 'item' : 'items'}</T></View>;
+  if (count !== undefined) return <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 16, backgroundColor: colors.sageTint }}><CategoryIcon category={label} size={20} /><T size={13} weight="heavy" color={colors.brownLight}>{label}</T><T size={11} color={colors.brownLight}>{count} {count === 1 ? 'item' : 'items'}</T></View>;
   return (
     <View style={{ alignSelf: 'flex-start', backgroundColor: colors.brown, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 7 }}>
       <T size={10} weight="heavy" color={colors.cream}>{label}</T>
@@ -387,7 +387,7 @@ export function CategoryPill({ label, count }: { label: string; count?: number }
 
 // Food icon tile (apple for produce, jar for pantry, ...)
 export function CategoryIcon({ category, name, days, size = 36, bare = false }: { category: string; name?: string; days?: number | null; size?: number; bare?: boolean }) {
-  const tone = foodTone(days);
+  const tone = hasFoodSymbol(name) ? foodTone(days) : foodFallbackTone(category);
   const key = foodSymbol(name, category) as keyof typeof foodSymbols;
   const paths = foodSymbols[key].length ? foodSymbols[key] : foodSymbols.dairy;
   return <View accessible={false} style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: bare ? 'transparent' : tone.bg, alignItems: 'center', justifyContent: 'center' }}>

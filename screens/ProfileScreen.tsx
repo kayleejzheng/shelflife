@@ -2,12 +2,34 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
+import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Avatar, Button, Card, IconButton, Screen, SectionLabel, T, Title } from '../components/ui';
 import { useApp } from '../lib/app';
 import JarGauge from '../components/JarGauge';
 import { MonthStat } from '../lib/stats';
 import { colors, plural } from '../lib/theme';
 import { useEcoStats } from '../lib/useEcoStats';
+import suggestionBulb from '../assets/design/suggestion-bulb.json';
+
+function jarMark(name: string) {
+  return name.match(/\b\d+[a-z]\b/i)?.[0].toUpperCase()
+    ?? name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
+}
+
+function SuggestionsIcon() {
+  return (
+    <View style={{ width: 36, height: 36, borderRadius: 18, overflow: 'hidden' }}>
+      <Svg width={36} height={36} viewBox={suggestionBulb.viewBox}>
+        <Circle cx={18} cy={18} r={18} fill={suggestionBulb.background} />
+        <G transform="translate(0 36) scale(1 -1)">
+          {suggestionBulb.parts.map((part, index) => (
+            <Path key={index} d={part.d} transform={`translate(${part.x} ${part.y})`} fill={suggestionBulb.color} />
+          ))}
+        </G>
+      </Svg>
+    </View>
+  );
+}
 
 // A jar filled to the month's eco score
 function Jar({ m, current }: { m: MonthStat; current: boolean }) {
@@ -75,9 +97,7 @@ export default function ProfileScreen() {
 
       <Pressable onPress={() => push('suggestions')} style={{ marginTop: 14, marginBottom: 4 }}>
         <Card tone="amber" style={{ minHeight: 76, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="bulb-outline" size={18} color={colors.cream} />
-          </View>
+          <SuggestionsIcon />
           <View style={{ flex: 1 }}>
             <T size={16} weight="heavy">Suggestions</T>
             <T size={14} weight="regular" color={colors.brownLight}>{`${plural(ideas, 'idea')} for next month`}</T>
@@ -89,9 +109,15 @@ export default function ProfileScreen() {
       <SectionLabel>My Jars</SectionLabel>
       <Pressable accessibilityRole="button" accessibilityLabel="Open jar" onPress={() => push('circle')}>
         <Card tone="input" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderColor: colors.sage }}>
-          <JarGauge width={24} height={28} fill={circle ? (stats?.jarScore.current ?? 0) / 100 : 0} />
+          <JarGauge width={24} height={28} fill={0}>
+            {circle ? (
+              <View style={{ minWidth: 15, height: 11, paddingHorizontal: 2, borderRadius: 3, borderWidth: 0.5, borderColor: colors.forest, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center' }}>
+                <T size={6.5} weight="heavy" color={colors.forest}>{jarMark(circle.name)}</T>
+              </View>
+            ) : null}
+          </JarGauge>
           <T size={13} weight="heavy" style={{ flex: 1 }}>{circle ? circle.name : 'Join or create a jar'}</T>
-          <T size={12} weight="regular" color={colors.brownLight}>{circle ? plural(members.length, 'person', 'people') : ''}</T>
+          <T size={12} weight="regular" color={colors.forest}>{circle ? plural(members.length, 'person', 'people') : ''}</T>
           {!circle ? <Ionicons name="add" size={17} color={colors.walnut} /> : null}
         </Card>
       </Pressable>

@@ -2,7 +2,7 @@
 import { colors } from './theme';
 
 const CATEGORIES: { name: string; words: string[] }[] = [
-  { name: 'Produce', words: ['berr', 'banana', 'apple', 'grape', 'orange', 'lemon', 'lime', 'mango', 'avocado', 'peach', 'pear', 'melon', 'pineapple', 'lettuce', 'spinach', 'kale', 'tomato', 'onion', 'garlic', 'potato', 'carrot', 'broccoli', 'pepper', 'cucumber', 'zucchini', 'mushroom', 'corn', 'cilantro', 'basil', 'herb', 'salad', 'fruit', 'vegetable', 'asparagus', 'pea'] },
+  { name: 'Produce', words: ['berr', 'banana', 'apple', 'grape', 'orange', 'lemon', 'lime', 'mango', 'avocado', 'peach', 'pear', 'melon', 'pineapple', 'lettuce', 'spinach', 'kale', 'tomato', 'onion', 'garlic', 'potato', 'carrot', 'broccoli', 'pepper', 'cucumber', 'zucchini', 'courgette', 'aubergine', 'eggplant', 'mushroom', 'corn', 'cilantro', 'basil', 'herb', 'salad', 'fruit', 'vegetable', 'asparagus', 'pea'] },
   { name: 'Dairy', words: ['milk', 'egg', 'yogurt', 'cheese', 'cheddar', 'mozzarella', 'parmesan', 'feta', 'butter', 'cream', 'creamer'] },
   { name: 'Meat & fish', words: ['chicken', 'beef', 'pork', 'turkey', 'bacon', 'sausage', 'ham', 'fish', 'salmon', 'tuna', 'shrimp', 'steak'] },
   { name: 'Bakery', words: ['bread', 'sourdough', 'bagel', 'muffin', 'croissant', 'tortilla', 'bun', 'roll', 'cake', 'donut'] },

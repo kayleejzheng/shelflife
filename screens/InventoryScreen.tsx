@@ -30,7 +30,7 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'recent', label: 'Recently added' },
 ];
 
-export default function InventoryScreen() {
+export default function InventoryScreen({ monthlyMonth }: { monthlyMonth?: string } = {}) {
   const { supabase, userId, circle, profile, push, goTab, nameOf, logActivity, members } = useApp();
   const { width } = useWindowDimensions();
   const [items, setItems] = useState<Item[]>([]);
@@ -50,13 +50,15 @@ export default function InventoryScreen() {
 
   const load = useCallback(async () => {
     setRefreshing(true);
-    const { data, error } = await loadPantry(supabase);
+    const { data, error } = monthlyMonth
+      ? await supabase.rpc('monthly_unused_items', { p_month: `${monthlyMonth}-01`, p_timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      : await loadPantry(supabase);
     setRefreshing(false);
     setLoading(false);
     setLoadFailed(!!error);
     if (error) return Alert.alert('Load failed', error.message);
     setItems((data ?? []) as Item[]);
-  }, [supabase]);
+  }, [supabase, monthlyMonth]);
 
   useEffect(() => {
     let active = true;

@@ -18,6 +18,19 @@ export function foodSymbol(name: string | undefined, category: string): string {
   if (category === 'Bakery' || category === 'Grains') return 'bakery';
   return 'pantry';
 }
+
+export function hasFoodSymbol(name: string | undefined) {
+  return !!name && keywords.some(([pattern]) => pattern.test(name));
+}
+
+// The PDF's fallback tiles use a fixed status color by food group.
+export function foodFallbackTone(category: string) {
+  if (category === 'Produce') return foodTone(30);
+  if (category === 'Dairy') return foodTone(5);
+  if (category === 'Bakery' || category === 'Grains') return foodTone(null);
+  return foodTone(0);
+}
+
 export function foodTone(days: number | null | undefined) {
   if (days === undefined) return { bg: colors.kraft, fg: colors.walnut };
   if (days === null) return { bg: colors.cream, fg: colors.placeholder };
