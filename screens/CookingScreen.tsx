@@ -1,15 +1,16 @@
 // Cooking mode: ingredient checklist + step checklist, then "Done cooking" updates your pantry.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, View } from 'react-native';
-import { supabase } from '../lib/supabase';
 import { useApp } from '../lib/app';
-import { categorize } from '../lib/categories';
+import RecipePhoto from '../components/RecipePhoto';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors } from '../lib/theme';
 import { cap, loadPantryLite, pantryMatch, PantryLite, Recipe, RECIPE_COLUMNS, scaleAmount, score, Scored } from '../lib/recipes';
-import { Button, CategoryIcon, IconButton, Pattern, RoundCheck, T, Title } from '../components/ui';
+import { Button, IconButton, Pattern, RoundCheck, T, Title } from '../components/ui';
 
 export default function CookingScreen() {
-  const { userId, params, pop, nameOf, logActivity } = useApp();
+  const { supabase, userId, params, pop, nameOf, logActivity } = useApp();
+  const insets = useSafeAreaInsets();
   const [recipe, setRecipe] = useState<Scored | null>(null);
   const [pantry, setPantry] = useState<PantryLite[]>([]);
   const [ready, setReady] = useState<number[]>([]);
@@ -18,13 +19,13 @@ export default function CookingScreen() {
 
   useEffect(() => {
     (async () => {
-      const [{ data }, p] = await Promise.all([supabase.from('recipes').select(RECIPE_COLUMNS).eq('id', params?.id).single(), loadPantryLite()]);
+      const [{ data }, p] = await Promise.all([supabase.from('recipes').select(RECIPE_COLUMNS).eq('id', params?.id).single(), loadPantryLite(supabase)]);
       if (!data) return;
       const scored = score(data as Recipe, p);
       setPantry(p);
       setRecipe(scored);
     })();
-  }, [params?.id]);
+  }, [params?.id, supabase]);
 
   if (!recipe) {
     return (
@@ -66,29 +67,29 @@ export default function CookingScreen() {
       <Pattern />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
         {/* Photo area: tinted food tile in place of a recipe photo */}
-        <View style={{ height: 230, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: colors.line }}>
-          <CategoryIcon category={categorize(recipe.ingredients[0] ?? recipe.name)} size={130} />
-          <View style={{ position: 'absolute', top: 54, left: 20 }}>
-            <IconButton icon="chevron-back" onPress={pop} size={40} />
+        <View style={{ height: 260, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: colors.line }}>
+          <RecipePhoto name={recipe.name} height={260} />
+          <View style={{ position: 'absolute', top: insets.top + 6, left: 20 }}>
+            <IconButton icon="chevron-back" onPress={pop} size={34} />
           </View>
         </View>
         <View style={{ padding: 22, gap: 10 }}>
-          <Title size={34}>{recipe.name}</Title>
-          <T size={14} weight="semibold" color={colors.brownLight}>
+          <Title size={24}>{recipe.name}</Title>
+          <T size={12} weight="semibold" color={colors.brownLight}>
             {`Serves ${servings}${recipe.usesSoon ? ` · Uses ${recipe.usesSoon.toLowerCase()}` : ''}`}
           </T>
 
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 }}>
-            <T size={15} weight="heavy">{`Ingredients · ${recipe.ingredients.length}`}</T>
-            <T size={13} weight="bold" color={colors.forest}>{`${ready.length} of ${recipe.ingredients.length} ready`}</T>
+            <T size={13} weight="heavy">{`Ingredients · ${recipe.ingredients.length}`}</T>
+            <T size={11} weight="bold" color={colors.forest}>{`${ready.length} of ${recipe.ingredients.length} ready`}</T>
           </View>
           {recipe.ingredients.map((ing, i) => {
             const on = ready.includes(i);
             return (
               <Pressable key={ing + i} onPress={() => toggle(ready, setReady, i)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.linePaper }}>
                 <RoundCheck checked={on} onPress={() => toggle(ready, setReady, i)} />
-                <T size={16} weight="bold" color={on ? colors.brownLight : colors.ink} strike={on} style={{ flex: 1 }}>{cap(ing)}</T>
-                <T size={13} weight="regular" color={colors.brownLight}>{scaleAmount(recipe.amounts?.[i], factor)}</T>
+                <T size={13} weight="bold" color={on ? colors.brownLight : colors.ink} strike={on} style={{ flex: 1 }}>{cap(ing)}</T>
+                <T size={11} weight="regular" color={colors.brownLight}>{scaleAmount(recipe.amounts?.[i], factor)}</T>
               </Pressable>
             );
           })}
@@ -96,15 +97,15 @@ export default function CookingScreen() {
           {recipe.steps?.length ? (
             <>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 14 }}>
-                <T size={15} weight="heavy">{`Instructions · ${recipe.steps.length}`}</T>
-                <T size={13} weight="bold" color={colors.forest}>{`${doneSteps.length} of ${recipe.steps.length} done`}</T>
+                <T size={13} weight="heavy">{`Instructions · ${recipe.steps.length}`}</T>
+                <T size={11} weight="bold" color={colors.forest}>{`${doneSteps.length} of ${recipe.steps.length} done`}</T>
               </View>
               {recipe.steps.map((s, i) => {
                 const on = doneSteps.includes(i);
                 return (
                   <Pressable key={i} onPress={() => toggle(doneSteps, setDoneSteps, i)} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10, borderTopWidth: 1, borderColor: colors.linePaper }}>
                     <RoundCheck checked={on} label={String(i + 1)} onPress={() => toggle(doneSteps, setDoneSteps, i)} />
-                    <T size={15} weight="regular" color={on ? colors.brownLight : colors.ink} strike={on} style={{ flex: 1 }}>{s}</T>
+                    <T size={13} weight="regular" color={on ? colors.brownLight : colors.ink} strike={on} style={{ flex: 1 }}>{s}</T>
                   </Pressable>
                 );
               })}
@@ -112,7 +113,7 @@ export default function CookingScreen() {
           ) : null}
         </View>
       </ScrollView>
-      <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 30, backgroundColor: colors.tabBar }}>
+      <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 14), backgroundColor: colors.brown }}>
         <Button label="Done cooking" onPress={doneCooking} />
       </View>
     </View>

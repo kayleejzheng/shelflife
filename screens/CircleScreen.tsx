@@ -1,14 +1,17 @@
 // Circle: hero sign, join requests (owner), ingredient requests (Share / Not now), members, activity.
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Image, Share, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { jarMessage } from '../lib/jarTerminology';
 import { useApp } from '../lib/app';
 import { matchesIngredient } from '../lib/categories';
 import { colors, plural, timeAgo } from '../lib/theme';
+import { useEcoStats } from '../lib/useEcoStats';
+import JarGauge from '../components/JarGauge';
+import MemberBadge from '../components/MemberBadge';
 import { fraction } from '../lib/items';
 import {
-  Avatar, Button, Card, Chip, ChipRow, DashedButton, EmptyText, Field, Header, Screen, SectionLabel, Segmented, T, Tag, TextLink,
+  Avatar, Button, Card, Chip, ChipRow, DashedButton, EmptyText, Field, Header, IconButton, Screen, SectionLabel, Segmented, T, TextLink,
 } from '../components/ui';
 import PromptModal from '../components/PromptModal';
 import { CIRCLE_KINDS } from './OnboardingScreen';
@@ -23,30 +26,33 @@ export default function CircleScreen() {
   return <CircleDetail key={circle.id} />;
 }
 
-// Shelf scene with the circle's hanging sign
 function Hero({ name, count, role }: { name: string; count: number; role: string }) {
+  const { circle, members } = useApp();
+  const { stats } = useEcoStats();
+  const score = stats?.jarScore;
+  const owner = members.find(member => member.id === circle?.created_by);
+  const initials = name.match(/\b\d+[a-z]\b/i)?.[0].toUpperCase() ?? name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
+  const change = score?.current != null && score.previous != null ? score.current - score.previous : null;
   return (
-    <View style={{ borderRadius: 24, borderWidth: 2, borderColor: colors.walnut, overflow: 'hidden' }}>
-      <Image source={require('../assets/buddy.png')} style={{ width: '100%', aspectRatio: 342 / 204 }} resizeMode="cover" />
-      <View style={{ position: 'absolute', top: 10, alignSelf: 'center', alignItems: 'center' }}>
-        <View style={{ flexDirection: 'row', gap: 70 }}>
-          <View style={{ width: 2, height: 10, backgroundColor: colors.walnut }} />
-          <View style={{ width: 2, height: 10, backgroundColor: colors.walnut }} />
-        </View>
-        <View style={{ backgroundColor: colors.kraft, borderWidth: 2, borderColor: colors.walnut, borderRadius: 10, paddingHorizontal: 14, paddingVertical: 6, alignItems: 'center', gap: 4 }}>
-          <T size={16} weight="heavy">{name}</T>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-            <T size={12} weight="semibold" color={colors.brownLight}>{plural(count, 'member')}</T>
-            <Tag label={role} tone="green" />
-          </View>
+    <Card tone="field" style={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12, borderRadius: 20 }}>
+      <JarGauge width={62} height={94} fill={0}>
+        {owner?.avatar_url ? <Image accessibilityLabel={`${owner.display_name ?? 'Jar owner'} profile photo`} source={{ uri: owner.avatar_url }} style={{ width: 42, height: 48, borderRadius: 9 }} />
+          : <View style={{ width: 40, height: 44, borderWidth: 1, borderColor: colors.forest, borderRadius: 9, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center' }}><T size={18} weight="heavy" color={colors.forest}>{initials}</T></View>}
+      </JarGauge>
+      <View style={{ flex: 1, gap: 6 }}>
+        <T size={16} weight="heavy" color={colors.forest}>{name}</T>
+        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><T size={11} color={colors.brownLight}>{plural(count, 'member')}</T><MemberBadge owner={role === 'Owner'} /></View>
+        <View style={{ backgroundColor: colors.sageTint, padding: 7, borderRadius: 14, flexDirection: 'row', gap: 7, alignItems: 'center' }}>
+          <View style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 2, borderColor: colors.forest, alignItems: 'center', justifyContent: 'center' }}><T size={14} weight="heavy" color={colors.forest}>{score?.current ?? '—'}</T></View>
+          <View style={{ flex: 1, gap: 2 }}><T size={10} weight="heavy" color={colors.forest}>Average Eco Score{stats ? ` in ${stats.current.name}` : ''}</T><T size={9} color={colors.forest}>{change === null ? 'Log food used or tossed to start' : `${change >= 0 ? '▲' : '▼'} ${Math.abs(change)} ${Math.abs(change) === 1 ? 'point' : 'points'} from ${stats?.previous.name ?? 'last month'}`}</T></View>
         </View>
       </View>
-    </View>
+    </Card>
   );
 }
 
 function CircleDetail() {
-  const { userId, circle, members, pop, refresh, nameOf, logActivity } = useApp();
+  const { supabase, userId, circle, members, pop, refresh, nameOf, logActivity } = useApp();
   const c = circle!;
   const isOwner = c.created_by === userId;
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
@@ -56,6 +62,9 @@ function CircleDetail() {
   const [activity, setActivity] = useState<Activity[]>([]);
   const [asking, setAsking] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [editName, setEditName] = useState(c.name);
+  const [editKind, setEditKind] = useState(c.kind ?? 'Roommates');
+  const [saving, setSaving] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
@@ -79,15 +88,17 @@ function CircleDetail() {
     setActivity(act.data ?? []);
     setMyStock(stock.data ?? []);
     setRefreshing(false);
-  }, [isOwner, c.id, userId]);
+  }, [isOwner, c.id, userId, supabase]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return load(); });
+    return () => { active = false; };
   }, [load]);
 
   async function approve(r: JoinRequest) {
     const { error } = await supabase.rpc('approve_join', { request_id: r.id });
-    if (error) return Alert.alert('Could not approve', error.message);
+    if (error) return Alert.alert('Could not approve', jarMessage(error.message));
     await refresh();
     load();
   }
@@ -105,7 +116,7 @@ function CircleDetail() {
         style: 'destructive',
         onPress: async () => {
           const { error } = await supabase.rpc('remove_member', { c: c.id, member: id });
-          if (error) return Alert.alert('Could not remove', error.message);
+          if (error) return Alert.alert('Could not remove', jarMessage(error.message));
           refresh();
         },
       },
@@ -115,7 +126,7 @@ function CircleDetail() {
   async function askFor({ item }: Record<string, string>) {
     if (!item.trim()) return;
     const { error } = await supabase.from('circle_requests').insert({ circle_id: c.id, item_name: item.trim() });
-    if (error) return Alert.alert('Request failed', error.message);
+    if (error) return Alert.alert('Request failed', jarMessage(error.message));
     logActivity(`${nameOf(userId)} asked for ${item.trim()}`);
     setAsking(false);
     load();
@@ -127,33 +138,32 @@ function CircleDetail() {
     load();
   }
 
-  async function rename({ name }: Record<string, string>) {
-    if (!name.trim()) return;
-    const { error } = await supabase.from('circles').update({ name: name.trim() }).eq('id', c.id);
-    if (error) return Alert.alert('Could not rename', error.message);
+  async function saveJar() {
+    if (!editName.trim()) return Alert.alert('Give your jar a name');
+    setSaving(true);
+    const { error } = await supabase.from('circles').update({ name: editName.trim(), kind: editKind }).eq('id', c.id);
+    setSaving(false);
+    if (error) return Alert.alert('Could not save jar', jarMessage(error.message));
+    await refresh();
     setRenaming(false);
-    refresh();
   }
 
-  async function setKind(kind: string) {
-    await supabase.from('circles').update({ kind }).eq('id', c.id);
-    refresh();
-  }
+  function openSettings() { setEditName(c.name); setEditKind(c.kind ?? 'Roommates'); setRenaming(true); }
 
   function invite() {
-    Share.share({ message: `Join my ShelfLife circle "${c.name}"! In the app, go to Profile > My circles and enter code ${c.invite_code}` });
+    Share.share({ message: `Join my ShelfLife jar "${c.name}"! In the app, go to Profile > My Jars and enter code ${c.invite_code}` });
   }
 
   function leave() {
     if (isOwner) {
-      return Alert.alert('Delete this circle?', 'Everyone will be removed and the shared grocery list will be deleted.', [
+      return Alert.alert('Delete this jar?', 'Everyone will be removed and the shared grocery list will be deleted.', [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
             const { error } = await supabase.from('circles').delete().eq('id', c.id);
-            if (error) return Alert.alert('Could not delete', error.message);
+            if (error) return Alert.alert('Could not delete', jarMessage(error.message));
             await refresh();
           },
         },
@@ -181,31 +191,34 @@ function CircleDetail() {
     return fraction(n);
   }
 
+  if (renaming && isOwner) return (
+    <Screen footer={<Button label={saving ? 'Saving...' : 'Save changes'} disabled={saving} onPress={saveJar} />}>
+      <Header title="Jars" onBack={() => setRenaming(false)} />
+      <View style={{ alignItems: 'center', marginVertical: 12 }}><Avatar id={c.id} name={c.name} size={88} /></View>
+      <Field label="Jar name" value={editName} onChangeText={setEditName} hint="Shown to everyone in your jar" />
+      <Card tone="field"><T size={12} color={colors.brownLight}>Invite code</T><T weight="heavy" style={{ letterSpacing: 2 }}>{c.invite_code}</T><Button small variant="secondary" label="Share invite code" onPress={invite} /></Card>
+      <T size={12} weight="heavy">Who’s in it?</T><ChipRow>{CIRCLE_KINDS.map((kind) => <Chip key={kind.key} label={kind.key} icon={kind.icon} selected={editKind === kind.key} onPress={() => setEditKind(kind.key)} />)}</ChipRow>
+      <Button variant="danger" label="Delete jar" onPress={leave} />
+    </Screen>
+  );
+
   const sortedMembers = [...members].sort((a, b) => (a.id === c.created_by ? -1 : b.id === c.created_by ? 1 : a.id === userId ? -1 : 0));
   const visibleRequests = requests.filter((r) => !hidden.includes(r.id));
 
   return (
     <>
       <Screen onRefresh={load} refreshing={refreshing}>
-        <Header title="Circle" onBack={pop} right={<Button small variant="primary" icon="person-add-outline" label="Invite" onPress={invite} />} />
+        <Header title="Jars" onBack={pop} right={isOwner ? <IconButton icon="settings-outline" label="Jar settings" onPress={openSettings} /> : undefined} />
         <Hero name={c.name} count={members.length} role={isOwner ? 'Owner' : 'Member'} />
-
-        <Card tone="input" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <View style={{ flex: 1 }}>
-            <T size={13} weight="semibold" color={colors.brownLight}>Invite code</T>
-            <T size={20} weight="heavy" style={{ letterSpacing: 2 }}>{c.invite_code}</T>
-          </View>
-          <Button small variant="secondary" icon="share-outline" label="Share" onPress={invite} />
-        </Card>
 
         {joinRequests.map((r) => (
           <Card key={r.id} tone="amber" style={{ gap: 10 }}>
-            <T size={16} weight="heavy">{joinRequests.length === 1 ? '1 request to join' : `${joinRequests.length} requests to join`}</T>
+            <T size={13} weight="heavy">{joinRequests.length === 1 ? '1 request to join' : `${joinRequests.length} requests to join`}</T>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <Avatar id={r.user_id} name={r.name} size={34} />
+              <Avatar id={r.user_id} name={r.name} size={29} />
               <View>
-                <T size={15} weight="heavy">{r.name}</T>
-                <T size={12} weight="regular" color={colors.brownLight}>{`Used your invite code · ${timeAgo(r.created_at)}`}</T>
+                <T size={13} weight="heavy">{r.name}</T>
+                <T size={10} weight="regular" color={colors.brownLight}>{`Used your invite code · ${timeAgo(r.created_at)}`}</T>
               </View>
             </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -215,17 +228,17 @@ function CircleDetail() {
           </Card>
         ))}
 
-        <SectionLabel>Ingredient requests</SectionLabel>
+        <SectionLabel size={12}>Ingredient requests</SectionLabel>
         {visibleRequests.map((r) => {
           const mine = r.requester_id === userId;
           const have = mine ? null : youHave(r.item_name);
           return (
             <Card key={r.id} style={{ gap: 10 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-                <Avatar id={r.requester_id} name={nameOf(r.requester_id)} url={members.find((m) => m.id === r.requester_id)?.avatar_url} size={34} />
+                <Avatar id={r.requester_id} name={nameOf(r.requester_id)} url={members.find((m) => m.id === r.requester_id)?.avatar_url} size={29} />
                 <View style={{ flex: 1 }}>
-                  <T size={15} weight="heavy">{mine ? `You asked for ${r.item_name}` : `${nameOf(r.requester_id)} is asking for ${r.item_name}`}</T>
-                  <T size={12} weight="regular" color={colors.brownLight}>{`${timeAgo(r.created_at)}${have ? ` · you have ${have}` : ''}`}</T>
+                  <T size={13} weight="heavy">{mine ? `You asked for ${r.item_name}` : `${nameOf(r.requester_id)} is asking for ${r.item_name}`}</T>
+                  <T size={10} weight="regular" color={colors.brownLight}>{`${timeAgo(r.created_at)}${have ? ` · you have ${have}` : ''}`}</T>
                 </View>
               </View>
               {mine ? (
@@ -241,38 +254,29 @@ function CircleDetail() {
         })}
         <DashedButton label="Request an ingredient" onPress={() => setAsking(true)} />
 
-        <SectionLabel>{`Members · ${members.length}`}</SectionLabel>
+        <SectionLabel size={12} right={<Button small variant="secondary" icon="person-add-outline" label="Invite" onPress={invite} />}>{`Members · ${members.length}`}</SectionLabel>
         <Card tone="input" style={{ gap: 0, paddingVertical: 4 }}>
           {sortedMembers.map((m, i) => {
             const owner = m.id === c.created_by;
             return (
               <View key={m.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: i ? 1 : 0, borderColor: colors.linePaper }}>
-                <Avatar id={m.id} name={m.display_name} url={m.avatar_url} size={34} />
-                <T size={15} weight="heavy" style={{ flex: 1 }}>{`${m.display_name ?? 'Someone'}${m.id === userId ? ' (you)' : ''}`}</T>
-                <Tag label={owner ? 'Owner' : 'Member'} tone={owner ? 'green' : 'kraft'} />
-                {isOwner && !owner ? <TextLink label="Remove" color={colors.terra} size={13} onPress={() => removeMember(m.id, m.display_name ?? 'this member')} /> : null}
+                <Avatar id={m.id} name={m.display_name} url={m.avatar_url} size={29} />
+                <T size={13} weight="heavy" style={{ flex: 1 }}>{`${m.display_name ?? 'Someone'}${m.id === userId ? ' (you)' : ''}`}</T>
+                <MemberBadge owner={owner} />
+                {isOwner && !owner ? <TextLink label="Remove" color={colors.terra} size={11} onPress={() => removeMember(m.id, m.display_name ?? 'this member')} /> : null}
               </View>
             );
           })}
         </Card>
 
-        {isOwner ? (
-          <>
-            <SectionLabel right={<TextLink label="Rename" onPress={() => setRenaming(true)} />}>{"Who's in it?"}</SectionLabel>
-            <ChipRow>
-              {CIRCLE_KINDS.map((k) => <Chip key={k.key} label={k.key} icon={k.icon} selected={(c.kind ?? 'Roommates') === k.key} onPress={() => setKind(k.key)} />)}
-            </ChipRow>
-          </>
-        ) : null}
-
-        <SectionLabel>Recent activity</SectionLabel>
+        <SectionLabel size={12}>Recent activity</SectionLabel>
         {activity.length ? (
           <Card tone="input" style={{ gap: 0, paddingVertical: 4 }}>
             {activity.map((a, i) => (
               <View key={a.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: colors.linePaper }}>
                 <Ionicons name="ellipse" size={8} color={colors.sage} />
-                <T size={14} weight="semibold" style={{ flex: 1 }}>{a.message}</T>
-                <T size={12} weight="regular" color={colors.brownLight}>{timeAgo(a.created_at)}</T>
+                <T size={12} weight="semibold" style={{ flex: 1 }}>{a.message.endsWith(' joined the circle') ? a.message.slice(0, -18) + ' joined the jar' : a.message}</T>
+                <T size={10} weight="regular" color={colors.brownLight}>{timeAgo(a.created_at)}</T>
               </View>
             ))}
           </Card>
@@ -281,7 +285,7 @@ function CircleDetail() {
         )}
 
         <View style={{ alignItems: 'center', marginTop: 6 }}>
-          <TextLink label={isOwner ? 'Delete circle' : 'Leave circle'} color={colors.terra} onPress={leave} />
+          <TextLink label={isOwner ? 'Delete jar' : 'Leave jar'} color={colors.terra} onPress={leave} />
         </View>
       </Screen>
 
@@ -291,21 +295,16 @@ function CircleDetail() {
         submitLabel="Send request"
         onClose={() => setAsking(false)}
         onSubmit={askFor}
-        fields={[{ key: 'item', label: 'What do you need?', placeholder: '2 eggs', hint: 'Everyone in your circle will see it.' }]}
+        fields={[{ key: 'item', label: 'What do you need?', placeholder: '2 eggs', hint: 'Everyone in your jar will see it.' }]}
       />
-      <PromptModal
-        visible={renaming}
-        title="Rename circle"
-        onClose={() => setRenaming(false)}
-        onSubmit={rename}
-        fields={[{ key: 'name', label: 'Circle name', initial: c.name }]}
-      />
+
     </>
   );
 }
 
-// Shown when you're not in a circle yet (same Join / Create choices as onboarding)
+// Shown when you're not in a jar yet (same Join / Create choices as onboarding)
 function NoCircle({ onBack, onDone }: { onBack: () => void; onDone: () => Promise<void> }) {
+  const { supabase } = useApp();
   const [mode, setMode] = useState<'join' | 'create'>('create');
   const [name, setName] = useState('');
   const [kind, setKind] = useState('Roommates');
@@ -317,28 +316,30 @@ function NoCircle({ onBack, onDone }: { onBack: () => void; onDone: () => Promis
   const loadPending = useCallback(async () => {
     const { data } = await supabase.from('circle_join_requests').select('circle_id').eq('status', 'pending');
     setPending((data ?? []).map((d) => d.circle_id));
-  }, []);
+  }, [supabase]);
 
   useEffect(() => {
-    loadPending();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return loadPending(); });
+    return () => { active = false; };
   }, [loadPending]);
 
   useEffect(() => {
     const cd = code.trim();
-    if (cd.length < 6) return setPreview(null);
+    if (cd.length < 6) return;
     const t = setTimeout(async () => {
       const { data } = await supabase.rpc('circle_preview', { code: cd });
       setPreview(Array.isArray(data) && data.length ? data[0] : null);
     }, 350);
     return () => clearTimeout(t);
-  }, [code]);
+  }, [code, supabase]);
 
   async function create() {
-    if (!name.trim()) return Alert.alert('Give your circle a name');
+    if (!name.trim()) return Alert.alert('Give your jar a name');
     setBusy(true);
     const { error } = await supabase.from('circles').insert({ name: name.trim(), kind });
     setBusy(false);
-    if (error) return Alert.alert('Could not create', error.message);
+    if (error) return Alert.alert('Could not create', jarMessage(error.message));
     await onDone();
   }
 
@@ -347,7 +348,7 @@ function NoCircle({ onBack, onDone }: { onBack: () => void; onDone: () => Promis
     setBusy(true);
     const { data, error } = await supabase.rpc('request_join', { code: code.trim() });
     setBusy(false);
-    if (error) return Alert.alert('Could not join', error.message);
+    if (error) return Alert.alert('Could not join', jarMessage(error.message));
     setCode('');
     loadPending();
     Alert.alert('Request sent', `The owner of ${data} needs to approve you. Pull down here to refresh once they do.`);
@@ -355,31 +356,31 @@ function NoCircle({ onBack, onDone }: { onBack: () => void; onDone: () => Promis
 
   return (
     <Screen onRefresh={() => { loadPending(); onDone(); }}>
-      <Header title="Circle" onBack={onBack} subtitle="Share a pantry with the people you live with." />
+      <Header title="Jars" onBack={onBack} subtitle="Share a pantry with the people you live with." />
       {pending.length > 0 && (
         <Card tone="amber">
-          <T size={15} weight="semibold">Waiting for the owner to approve your request to join.</T>
+          <T size={13} weight="semibold">Waiting for the owner to approve your request to join.</T>
         </Card>
       )}
       <Segmented tone="brown" value={mode} onChange={setMode} options={[{ key: 'join', label: 'Join' }, { key: 'create', label: 'Create' }]} />
       {mode === 'create' ? (
         <>
-          <Field label="Circle name" placeholder="Apt 4B roommates" value={name} onChangeText={setName} />
-          <T size={14} weight="heavy" color={colors.brownLight}>{"Who's in it?"}</T>
+          <Field label="Jar name" placeholder="Apt 4B roommates" value={name} onChangeText={setName} />
+          <T size={12} weight="heavy" color={colors.brownLight}>{"Who's in it?"}</T>
           <ChipRow>
             {CIRCLE_KINDS.map((k) => <Chip key={k.key} label={k.key} icon={k.icon} selected={kind === k.key} onPress={() => setKind(k.key)} />)}
           </ChipRow>
-          <Button label={busy ? 'Creating...' : 'Create circle'} onPress={create} disabled={busy} />
+          <Button label={busy ? 'Creating...' : 'Create jar'} onPress={create} disabled={busy} />
         </>
       ) : (
         <>
-          <Field label="Invite code" placeholder="ABC123" value={code} onChangeText={setCode} autoCapitalize="characters" />
-          {preview ? (
+          <Field label="Invite code" placeholder="ABC123" value={code} onChangeText={(value) => { setCode(value); setPreview(null); }} autoCapitalize="characters" />
+          {preview && code.trim().length >= 6 ? (
             <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <Ionicons name="people" size={24} color={colors.green} />
+              <JarGauge fill={0.6} width={28} height={35} />
               <View style={{ flex: 1 }}>
-                <T size={16} weight="heavy">{preview.name}</T>
-                <T size={13} weight="regular" color={colors.brownLight}>{`${plural(preview.member_count, 'person', 'people')} already in this circle`}</T>
+                <T size={13} weight="heavy">{preview.name}</T>
+                <T size={11} weight="regular" color={colors.brownLight}>{`${plural(preview.member_count, 'person', 'people')} already in this jar`}</T>
               </View>
             </Card>
           ) : null}

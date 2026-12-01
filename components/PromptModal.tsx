@@ -1,5 +1,5 @@
-// Reusable pop-up form (change email, add recipe, ask your circle, ...)
-import { ReactNode, useEffect, useState } from 'react';
+// Reusable pop-up form (change email, add recipe, ask your jar, ...)
+import { ComponentProps, ReactNode, useState } from 'react';
 import { TextInputProps, View } from 'react-native';
 import { colors } from '../lib/theme';
 import { Button, Field, Sheet, TextLink, Title } from './ui';
@@ -13,7 +13,7 @@ export type PromptField = {
   inputProps?: TextInputProps;
 };
 
-export default function PromptModal({
+function PromptForm({
   visible, title, fields, submitLabel = 'Save', onSubmit, onClose, destructiveLabel, onDestructive, children,
 }: {
   visible: boolean;
@@ -26,14 +26,8 @@ export default function PromptModal({
   onDestructive?: () => void;
   children?: ReactNode;
 }) {
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [values, setValues] = useState<Record<string, string>>(() => Object.fromEntries(fields.map((field) => [field.key, field.initial ?? ''])) );
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (visible) setValues(Object.fromEntries(fields.map((f) => [f.key, f.initial ?? ''])));
-    // reset only when the sheet opens
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible]);
 
   async function submit() {
     setBusy(true);
@@ -46,7 +40,7 @@ export default function PromptModal({
 
   return (
     <Sheet visible={visible} onClose={onClose}>
-      <Title size={30}>{title}</Title>
+      <Title size={25}>{title}</Title>
       {children}
       {fields.map((f, i) => (
         <Field
@@ -67,4 +61,8 @@ export default function PromptModal({
       </View>
     </Sheet>
   );
+}
+
+export default function PromptModal(props: ComponentProps<typeof PromptForm>) {
+  return props.visible ? <PromptForm {...props} /> : null;
 }

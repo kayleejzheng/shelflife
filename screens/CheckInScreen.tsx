@@ -1,10 +1,11 @@
 // The amount sheet sits at the same spot in every view, so it stays open when the last card is answered.
 // Weekly stock check-in: swipe right = still have it, left = gone. Ends with "All caught up".
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Image, PanResponder, Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { ActivityIndicator, Alert, Animated, PanResponder, Pressable, View, useWindowDimensions } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../lib/app';
+import { BuddyArt } from '../components/Buddy';
+import JarGauge from '../components/JarGauge';
 import { categorize } from '../lib/categories';
 import { colors, freshness, FRESHNESS_LABEL, plural } from '../lib/theme';
 import { addedAgo, daysOf, finishItem, fraction, isStale, Item, ITEM_COLUMNS, itemCategory, leftLabel, unitWord } from '../lib/items';
@@ -12,7 +13,7 @@ import { Button, Card, CategoryIcon, Checkbox, Header, ProgressBar, Screen, Shee
 
 const SWIPE = 110;
 // Which way a swipe counts as "keep". Flip to 1 / -1 if it ever feels backwards on your phone.
-const KEEP_DIR = -1;
+const KEEP_DIR = 1;
 
 // Step for the +/- buttons: quarters for small amounts (1 gal milk -> 3/4 -> 1/2), whole units for bigger counts (12 eggs)
 function stepFor(item: Item) {
@@ -20,13 +21,15 @@ function stepFor(item: Item) {
 }
 
 export default function CheckInScreen() {
-  const { userId, circle, pop, goTab } = useApp();
+  const { height, fontScale } = useWindowDimensions();
+  const scrollCards = height < 740 || fontScale > 1.2;
+  const { supabase, userId, circle, pop, goTab } = useApp();
   const [queue, setQueue] = useState<Item[] | null>(null);
   const [index, setIndex] = useState(0);
   const [kept, setKept] = useState(0);
   const [gone, setGone] = useState<Item[]>([]);
   const [toList, setToList] = useState<string[]>([]);
-  const pos = useRef(new Animated.ValueXY()).current;
+  const [pos] = useState(() => new Animated.ValueXY());
   // "How much is left?" sheet shown after "Still have it"
   const [adjust, setAdjust] = useState<{ item: Item; value: number } | null>(null);
 
@@ -38,7 +41,7 @@ export default function CheckInScreen() {
       const stale = all.filter(isStale);
       setQueue(stale.length ? stale : all); // nothing stale? check everything
     })();
-  }, [userId]);
+  }, [userId, supabase]);
 
   const current = queue?.[index];
 
@@ -56,7 +59,7 @@ export default function CheckInScreen() {
     } else {
       setGone((g) => [...g, item]);
       setToList((l) => [...l, item.id]);
-      await finishItem(item);
+      await finishItem(item, undefined, supabase);
     }
   }
 
@@ -74,7 +77,7 @@ export default function CheckInScreen() {
       setKept((k) => k - 1);
       setGone((g) => [...g, item]);
       setToList((l) => [...l, item.id]);
-      await finishItem(item);
+      await finishItem(item, undefined, supabase);
       return;
     }
     const qty = item.quantity ?? 1;
@@ -88,8 +91,10 @@ export default function CheckInScreen() {
   }
 
   const answerRef = useRef(answer);
-  answerRef.current = answer;
-  const pan = useRef(
+  useEffect(() => { answerRef.current = answer; });
+  // PanResponder stores callbacks; refs are only read during a gesture.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8,
       onPanResponderMove: Animated.event([null, { dx: pos.x, dy: pos.y }], { useNativeDriver: false }),
@@ -99,7 +104,7 @@ export default function CheckInScreen() {
         else Animated.spring(pos, { toValue: { x: 0, y: 0 }, useNativeDriver: false }).start();
       },
     })
-  ).current;
+  );
 
   async function addToList() {
     const picked = gone.filter((g) => toList.includes(g.id));
@@ -119,37 +124,37 @@ export default function CheckInScreen() {
       {adjust ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <CategoryIcon category={itemCategory(adjust.item)} size={50} />
+            <CategoryIcon name={adjust.item.name} days={daysOf(adjust.item)} category={itemCategory(adjust.item)} size={42} />
             <View style={{ flex: 1 }}>
-              <Title size={28} color={colors.ink}>{adjust.item.name}</Title>
-              <T size={13} weight="semibold" color={colors.brownLight}>{`Before: ${leftLabel(adjust.item)}`}</T>
+              <Title size={24} color={colors.ink}>{adjust.item.name}</Title>
+              <T size={11} weight="semibold" color={colors.brownLight}>{`Before: ${leftLabel(adjust.item)}`}</T>
             </View>
           </View>
-          <T size={18} weight="heavy" center>How much is left?</T>
+          <T size={15} weight="heavy" center>How much is left?</T>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 22, paddingVertical: 6 }}>
             <Pressable
               onPress={() => setAdjust((a) => (a ? { ...a, value: Math.max(0, +(a.value - stepFor(a.item)).toFixed(2)) } : a))}
               hitSlop={8}
               style={{ width: 52, height: 52, borderRadius: 26, borderWidth: 2, borderColor: colors.walnut, backgroundColor: colors.input, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Ionicons name="remove" size={28} color={colors.walnut} />
+              <Ionicons name="remove" size={24} color={colors.walnut} />
             </Pressable>
             <View style={{ minWidth: 120, alignItems: 'center' }}>
-              <Title size={44} color={adjust.value <= 0 ? colors.terra : colors.ink}>{adjust.value <= 0 ? '0' : fraction(adjust.value)}</Title>
-              <T size={15} weight="bold" color={colors.brownLight}>{unitWord(adjust.item.unit, adjust.value)}</T>
+              <Title size={37} color={adjust.value <= 0 ? colors.terra : colors.ink}>{adjust.value <= 0 ? '0' : fraction(adjust.value)}</Title>
+              <T size={13} weight="bold" color={colors.brownLight}>{unitWord(adjust.item.unit, adjust.value)}</T>
             </View>
             <Pressable
               onPress={() => setAdjust((a) => (a ? { ...a, value: +(a.value + stepFor(a.item)).toFixed(2) } : a))}
               hitSlop={8}
               style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Ionicons name="add" size={28} color={colors.forest} />
+              <Ionicons name="add" size={24} color={colors.forest} />
             </Pressable>
           </View>
           {adjust.value <= 0 ? (
-            <T size={13} weight="semibold" color={colors.terra} center>Saving 0 marks it as used up.</T>
+            <T size={11} weight="semibold" color={colors.terra} center>Saving 0 marks it as used up.</T>
           ) : (
-            <T size={13} weight="regular" color={colors.brownLight} center>
+            <T size={11} weight="regular" color={colors.brownLight} center>
               {`Tap - or + to change it by ${stepFor(adjust.item) === 1 ? '1' : '1/4'}. Your roommates see the new amount.`}
             </T>
           )}
@@ -192,28 +197,31 @@ export default function CheckInScreen() {
       >
         <Header title="Check-in" onBack={pop} />
         <View style={{ alignItems: 'center', gap: 6, marginTop: 6 }}>
-          <View style={{ width: '100%', borderRadius: 24, overflow: 'hidden', borderWidth: 2, borderColor: colors.walnut }}>
-            <Image source={require('../assets/buddy.png')} style={{ width: '100%', aspectRatio: 342 / 204 }} />
-          </View>
-          <Title size={40} center>All caught up!</Title>
-          <T size={15} weight="regular" color={colors.brownLight} center>
+          <BuddyArt size={82} />
+          <Title size={34} center>All caught up!</Title>
+          <T size={13} weight="regular" color={colors.brownLight} center>
             {queue.length
               ? `You checked ${plural(kept + gone.length, 'item')}. ${kept} still in your pantry${gone.length ? `, ${gone.length} gone` : ''}.`
               : 'Nothing to check yet. Scan a receipt to fill your pantry.'}
           </T>
         </View>
+        <Card tone="field" style={{ flexDirection: 'row', justifyContent: 'space-evenly', alignItems: 'center', paddingVertical: 18 }}>
+          <JarGauge fill={1} width={42} height={64} /><View><Title size={40} color={colors.forest}>{kept}</Title><T size={12}>kept</T></View>
+          <View style={{ width: 1, height: 70, backgroundColor: colors.linePaper }} />
+          <JarGauge fill={0} width={42} height={64} /><View><Title size={40} color={colors.terra}>{gone.length}</Title><T size={12}>gone</T></View>
+        </Card>
         {gone.length ? (
           <Card style={{ gap: 4 }}>
-            <T size={16} weight="heavy">Restock what ran out?</T>
-            <T size={13} weight="regular" color={colors.brownLight}>Pick what to add to your grocery list.</T>
+            <T size={13} weight="heavy">Restock what ran out?</T>
+            <T size={11} weight="regular" color={colors.brownLight}>Pick what to add to your grocery list.</T>
             {gone.map((g) => (
               <Pressable
                 key={g.id}
                 onPress={() => setToList((l) => (l.includes(g.id) ? l.filter((x) => x !== g.id) : [...l, g.id]))}
                 style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderTopWidth: 1, borderColor: colors.linePaper }}
               >
-                <CategoryIcon category={itemCategory(g)} size={32} />
-                <T size={15} weight="bold" style={{ flex: 1 }}>{g.name}</T>
+                <CategoryIcon name={g.name} days={daysOf(g)} category={itemCategory(g)} size={27} />
+                <T size={13} weight="bold" style={{ flex: 1 }}>{g.name}</T>
                 <Checkbox checked={toList.includes(g.id)} onPress={() => setToList((l) => (l.includes(g.id) ? l.filter((x) => x !== g.id) : [...l, g.id]))} />
               </Pressable>
             ))}
@@ -233,15 +241,15 @@ export default function CheckInScreen() {
 
   return (
     <>
-    <Screen scroll={false}>
-      <Header title="Check-in" onBack={pop} right={<T size={14} weight="heavy" color={colors.brownLight}>{`${index + 1} of ${queue.length}`}</T>} />
+    <Screen scroll={scrollCards}>
+      <Header title="Check-in" onBack={pop} right={<T size={12} weight="heavy" color={colors.brownLight}>{`${index + 1} of ${queue.length}`}</T>} />
       <ProgressBar value={index / queue.length} color={colors.sage} />
-      <Title size={38} center style={{ marginTop: 10 }}>Still have it?</Title>
-      <T size={14} weight="regular" color={colors.brownLight} center>Swipe left if it's gone, right if you still have it.</T>
+      <Title size={32} center style={{ marginTop: 10 }}>Still have it?</Title>
+      <T size={12} weight="regular" color={colors.brownLight} center>Swipe left if it’s gone, right if you still have it.</T>
 
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ flex: scrollCards ? undefined : 1, minHeight: 330, alignItems: 'center', justifyContent: 'center' }}>
         {/* stacked paper behind */}
-        <View style={{ position: 'absolute', width: '86%', height: 300, backgroundColor: colors.kraft, borderRadius: 18, borderWidth: 1.5, borderColor: colors.line, transform: [{ rotate: '4deg' }] }} />
+        <View style={{ position: 'absolute', width: '86%', height: 300, backgroundColor: colors.field, borderRadius: 24, borderWidth: 1.5, borderColor: colors.line, transform: [{ rotate: '4deg' }] }} />
         <View style={{ position: 'absolute', width: '86%', height: 300, backgroundColor: colors.kraft, borderRadius: 18, borderWidth: 1.5, borderColor: colors.line, transform: [{ rotate: '-3deg' }] }} />
         <Animated.View
           {...pan.panHandlers}
@@ -252,11 +260,11 @@ export default function CheckInScreen() {
         >
           <View style={{ flex: 1, backgroundColor: colors.field, borderRadius: 12, borderWidth: 1, borderColor: colors.linePaper, alignItems: 'center', justifyContent: 'center', gap: 6 }}>
             <View style={{ position: 'absolute', top: -18, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.amber, borderWidth: 2, borderColor: colors.walnut }} />
-            <CategoryIcon category={itemCategory(current)} size={76} />
-            <Title size={32} color={colors.ink} center>{current.name}</Title>
-            <T size={16} weight="bold" color={colors.brownLight}>{leftLabel(current)}</T>
+            <CategoryIcon name={current.name} days={daysOf(current)} category={itemCategory(current)} size={76} />
+            <Title size={27} color={colors.ink} center>{current.name}</Title>
+            <T size={13} weight="bold" color={colors.brownLight}>{leftLabel(current)}</T>
             {f !== 'none' ? <Tag label={FRESHNESS_LABEL[f]} tone={f === 'soon' ? 'terra' : f === 'week' ? 'amber' : 'sage'} dot center /> : null}
-            <T size={12} weight="regular" color={colors.brownLight}>{addedAgo(current)}</T>
+            <T size={10} weight="regular" color={colors.brownLight}>{addedAgo(current)}</T>
           </View>
           <Animated.View style={{ position: 'absolute', top: 20, right: 20, opacity: keepOpacity, transform: [{ rotate: '10deg' }] }}>
             <Tag label="KEEP" tone="green" />
@@ -271,20 +279,20 @@ export default function CheckInScreen() {
       <View style={{ flexDirection: 'row', direction: 'ltr', justifyContent: 'space-around', paddingBottom: 8 }}>
         <Pressable onPress={() => answer(false)} style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.terraTint, borderWidth: 2, borderColor: colors.terra, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="close" size={30} color={colors.terra} />
+            <Ionicons name="close" size={25} color={colors.terra} />
           </View>
-          <T size={13} weight="heavy" color={colors.terra}>{"← Don't have it"}</T>
+          <T size={11} weight="heavy" color={colors.terra}>{"← Don't have it"}</T>
         </Pressable>
         <Pressable onPress={() => answer(true)} style={{ alignItems: 'center', gap: 6 }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="checkmark" size={30} color={colors.forest} />
+            <Ionicons name="checkmark" size={25} color={colors.forest} />
           </View>
-          <T size={13} weight="heavy" color={colors.forest}>{'Still have it →'}</T>
+          <T size={11} weight="heavy" color={colors.forest}>{'Still have it →'}</T>
         </Pressable>
       </View>
       <View style={{ alignItems: 'center', paddingBottom: 6 }}>
         <Pressable onPress={skip}>
-          <T size={13} weight="regular" color={colors.brownLight}>Swipe or tap. You can <T size={13} weight="heavy" color={colors.walnut} style={{ textDecorationLine: 'underline' }}>skip</T> any item.</T>
+          <T size={11} weight="regular" color={colors.brownLight}>Swipe or tap. You can <T size={11} weight="heavy" color={colors.walnut} style={{ textDecorationLine: 'underline' }}>skip</T> any item.</T>
         </Pressable>
       </View>
     </Screen>

@@ -1,12 +1,15 @@
 // Shared building blocks styled to match the ShelfLife Figma (Mockup 2/3).
-import { ReactNode, useRef, useState } from 'react';
+import { ReactNode, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Image, KeyboardAvoidingView, PanResponder, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleProp, Switch, Text,
-  TextInput, TextInputProps, TextStyle, View, ViewStyle,
+  Animated, Image, KeyboardAvoidingView, PanResponder, Modal, Platform, Pressable, RefreshControl, ScrollView, StyleProp, Text,
+  TextInput, TextInputProps, TextStyle, View, ViewStyle, useWindowDimensions,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import Svg, { Path } from 'react-native-svg';
+import foodSymbols from '../assets/design/food-symbols.json';
+import { foodSymbol, foodTone } from '../lib/foodIcons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { avatarColor, colors, fonts, initial } from '../lib/theme';
-import { CATEGORY_ICON } from '../lib/categories';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
 type Weight = 'regular' | 'semibold' | 'bold' | 'heavy';
@@ -14,7 +17,7 @@ type Weight = 'regular' | 'semibold' | 'bold' | 'heavy';
 // ---------- Text ----------
 
 export function T({
-  children, size = 16, weight = 'semibold', color = colors.ink, style, numberOfLines, center, strike,
+  children, size = 14, weight = 'semibold', color = colors.ink, style, numberOfLines, center, strike,
 }: {
   children: ReactNode; size?: number; weight?: Weight; color?: string; style?: StyleProp<TextStyle>;
   numberOfLines?: number; center?: boolean; strike?: boolean;
@@ -32,14 +35,14 @@ export function T({
   );
 }
 
-export function Title({ children, size = 36, color = colors.green, style, center }: { children: ReactNode; size?: number; color?: string; style?: StyleProp<TextStyle>; center?: boolean }) {
-  return <Text style={[{ fontFamily: fonts.brand, fontSize: size, color, textAlign: center ? 'center' : undefined }, style]}>{children}</Text>;
+export function Title({ children, size = 32, color = colors.walnut, style, center }: { children: ReactNode; size?: number; color?: string; style?: StyleProp<TextStyle>; center?: boolean }) {
+  return <Text accessibilityRole="header" style={[{ fontFamily: fonts.brand, fontSize: size, lineHeight: size * 1.3, color, textAlign: center ? 'center' : undefined, flexShrink: 1 }, style]}>{children}</Text>;
 }
 
-export function SectionLabel({ children, right }: { children: ReactNode; right?: ReactNode }) {
+export function SectionLabel({ children, right, size = 18 }: { children: ReactNode; right?: ReactNode; size?: number }) {
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
-      <T size={17} weight="heavy">{children}</T>
+      <T size={size} weight="heavy">{children}</T>
       {right}
     </View>
   );
@@ -52,11 +55,12 @@ export function EmptyText({ children }: { children: ReactNode }) {
 // ---------- Layout ----------
 
 export function Screen({
-  children, onRefresh, refreshing = false, footer, contentStyle, scroll = true,
+  children, onRefresh, refreshing = false, footer, contentStyle, scroll = true, footerBackground = colors.background,
 }: {
-  children: ReactNode; onRefresh?: () => void; refreshing?: boolean; footer?: ReactNode; contentStyle?: ViewStyle; scroll?: boolean;
+  children: ReactNode; onRefresh?: () => void; refreshing?: boolean; footer?: ReactNode; contentStyle?: ViewStyle; scroll?: boolean; footerBackground?: string;
 }) {
-  const content = { paddingHorizontal: 22, paddingTop: 58, paddingBottom: 28, gap: 12 };
+  const insets = useSafeAreaInsets();
+  const content = { paddingHorizontal: 24, paddingTop: insets.top + 16, paddingBottom: 24, gap: 10 };
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.background }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Pattern />
@@ -71,7 +75,7 @@ export function Screen({
       ) : (
         <View style={[{ flex: 1 }, content, contentStyle]}>{children}</View>
       )}
-      {footer ? <View style={{ paddingHorizontal: 22, paddingTop: 12, paddingBottom: 26, gap: 10, backgroundColor: colors.background }}>{footer}</View> : null}
+      {footer ? <View style={{ paddingHorizontal: 24, paddingTop: 12, paddingBottom: Math.max(insets.bottom, 12), gap: 10, backgroundColor: footerBackground }}>{footer}</View> : null}
     </KeyboardAvoidingView>
   );
 }
@@ -80,21 +84,21 @@ export function Screen({
 export function Pattern({ opacity = 1, tint }: { opacity?: number; tint?: string }) {
   return (
     <Image
-      source={require('../assets/pattern.png')}
-      resizeMode="cover"
+      source={require('../assets/design/pattern.png')}
+      resizeMode="repeat"
       pointerEvents="none"
       style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%', opacity, tintColor: tint }}
     />
   );
 }
 
-// Back button + Caveat Brush title (+ optional right side)
+// Shared back button, live heading text, and optional trailing actions.
 export function Header({ title, onBack, right, subtitle }: { title: string; onBack?: () => void; right?: ReactNode; subtitle?: ReactNode }) {
   return (
     <View style={{ gap: 2 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-        {onBack ? <IconButton icon="chevron-back" onPress={onBack} size={40} /> : null}
-        <Title style={{ flex: 1 }} size={onBack ? 32 : 38}>{title}</Title>
+        {onBack ? <IconButton icon="chevron-back" onPress={onBack} size={44} /> : null}
+        <Title style={{ flex: 1 }} size={title.length > 24 ? 22 : title.length > 18 ? 26 : 32}>{title}</Title>
         {right}
       </View>
       {subtitle ? <View>{typeof subtitle === 'string' ? <T size={14} color={colors.brownLight}>{subtitle}</T> : subtitle}</View> : null}
@@ -115,7 +119,7 @@ const TONES: Record<Tone, { bg: string; border: string }> = {
 
 export function Card({ children, style, tone = 'kraft' }: { children: ReactNode; style?: StyleProp<ViewStyle>; tone?: Tone }) {
   return (
-    <View style={[{ borderWidth: 1.5, borderRadius: 18, padding: 14, gap: 8, backgroundColor: TONES[tone].bg, borderColor: TONES[tone].border }, style]}>
+    <View style={[{ borderWidth: 1, borderRadius: 16, padding: 14, gap: 8, backgroundColor: TONES[tone].bg, borderColor: TONES[tone].border }, style]}>
       {children}
     </View>
   );
@@ -141,34 +145,36 @@ const BUTTONS: Record<ButtonVariant, { bg: string; border: string; text: string 
 };
 
 export function Button({
-  label, onPress, variant = 'primary', icon, disabled, small, style,
+  label, onPress, variant = 'primary', icon, disabled, small, large, style, textSize,
 }: {
-  label: string; onPress: () => void; variant?: ButtonVariant; icon?: IconName; disabled?: boolean; small?: boolean; style?: StyleProp<ViewStyle>;
+  label: string; onPress: () => void; variant?: ButtonVariant; icon?: IconName; disabled?: boolean; small?: boolean; large?: boolean; style?: StyleProp<ViewStyle>; textSize?: number;
 }) {
   const b = BUTTONS[variant];
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         {
-          height: small ? 38 : 52, paddingHorizontal: small ? 16 : 20, borderRadius: 26, borderWidth: 1.5,
+          minHeight: small ? 32 : large ? 64 : 52, paddingHorizontal: small ? 16 : 20, borderRadius: large ? 22 : 26, borderWidth: 1,
           backgroundColor: b.bg, borderColor: b.border, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
           opacity: disabled ? 0.55 : pressed ? 0.85 : 1,
         },
         style,
       ]}
     >
-      {icon ? <Ionicons name={icon} size={small ? 16 : 20} color={b.text} /> : null}
-      <T size={small ? 14 : 17} weight="heavy" color={b.text}>{label}</T>
+      {icon ? <Ionicons name={icon} size={small ? 16 : large ? 24 : 20} color={b.text} /> : null}
+      <T size={textSize ?? (small ? 12 : large ? 20 : 16)} weight="heavy" color={b.text} center style={{ flexShrink: 1 }}>{label}</T>
     </Pressable>
   );
 }
 
 type IconVariant = 'kraft' | 'sage' | 'brown' | 'cream';
 export function IconButton({
-  icon, onPress, variant = 'kraft', size = 46, badge,
-}: { icon: IconName; onPress: () => void; variant?: IconVariant; size?: number; badge?: number }) {
+  icon, onPress, variant = 'kraft', size = 40, badge, label,
+}: { icon: IconName; onPress: () => void; variant?: IconVariant; size?: number; badge?: number; label?: string }) {
   const v = {
     kraft: { bg: colors.kraft, border: colors.line, fg: colors.walnut },
     sage: { bg: colors.sage, border: colors.sage, fg: colors.forest },
@@ -178,6 +184,8 @@ export function IconButton({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={label ?? icon.replace(/-outline$/, '').replaceAll('-', ' ')}
       hitSlop={6}
       style={{ width: size, height: size, borderRadius: size / 2, borderWidth: 1.5, borderColor: v.border, backgroundColor: v.bg, alignItems: 'center', justifyContent: 'center' }}
     >
@@ -193,7 +201,7 @@ export function IconButton({
 
 export function TextLink({ label, onPress, color = colors.green, size = 14 }: { label: string; onPress: () => void; color?: string; size?: number }) {
   return (
-    <Pressable onPress={onPress} hitSlop={8}>
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8}>
       <T size={size} weight="bold" color={color} style={{ textDecorationLine: 'underline' }}>{label}</T>
     </Pressable>
   );
@@ -205,8 +213,8 @@ export function DashedButton({ label, onPress }: { label: string; onPress: () =>
       onPress={onPress}
       style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.line, borderRadius: 18, paddingVertical: 13 }}
     >
-      <Ionicons name="add" size={18} color={colors.brownLight} />
-      <T size={15} weight="bold" color={colors.brownLight}>{label}</T>
+      <Ionicons name="add" size={15} color={colors.brownLight} />
+      <T size={13} weight="bold" color={colors.brownLight}>{label}</T>
     </Pressable>
   );
 }
@@ -217,40 +225,42 @@ export function Field({ label, hint, right, ...props }: { label?: string; hint?:
   return (
     <View style={{ width: '100%', gap: 5 }}>
       {label ? <T size={14} weight="heavy" color={colors.brownLight}>{label}</T> : null}
-      <View style={{ flexDirection: 'row', alignItems: 'center', height: 48, borderRadius: 24, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.input, paddingHorizontal: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 44, borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.input, paddingHorizontal: 18 }}>
         <TextInput
           placeholderTextColor={colors.placeholder}
           {...props}
-          style={{ flex: 1, fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+          style={{ flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.ink, minHeight: 44 }}
         />
         {right}
       </View>
-      {hint ? <T size={13} weight="regular" color={colors.brownLight}>{hint}</T> : null}
+      {hint ? <T size={11} weight="regular" color={colors.brownLight}>{hint}</T> : null}
     </View>
   );
 }
 
 export function SearchBar({ icon = 'search-outline', ...props }: { icon?: IconName } & TextInputProps) {
   return (
-    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 46, borderRadius: 23, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.input, paddingHorizontal: 14 }}>
-      <Ionicons name={icon} size={20} color={colors.walnut} />
-      <TextInput placeholderTextColor={colors.placeholder} {...props} style={{ flex: 1, fontFamily: fonts.regular, fontSize: 15, color: colors.ink }} />
+    <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 44, borderRadius: 23, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.input, paddingHorizontal: 14 }}>
+      <Ionicons name={icon} size={17} color={colors.walnut} />
+      <TextInput placeholderTextColor={colors.placeholder} {...props} style={{ flex: 1, minWidth: 0, fontFamily: fonts.regular, fontSize: 14, color: colors.ink }} />
     </View>
   );
 }
 
-export function Chip({ label, selected, onPress, icon, dot }: { label: string; selected?: boolean; onPress: () => void; icon?: IconName; dot?: string }) {
+export function Chip({ label, selected, onPress, icon, dot, selectedTone = 'brown' }: { label: string; selected?: boolean; onPress: () => void; icon?: IconName; dot?: string; selectedTone?: 'brown' | 'sage' }) {
+  const selectedColor = selectedTone === 'sage' ? colors.forest : colors.cream;
+  const selectedBackground = selectedTone === 'sage' ? colors.sage : colors.brown;
   return (
     <Pressable
       onPress={onPress}
       style={{
-        flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 13, paddingVertical: 7, borderRadius: 18, borderWidth: 1.5,
-        borderColor: selected ? colors.brown : colors.line, backgroundColor: selected ? colors.brown : colors.input,
+        flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: 6, borderRadius: 18, borderWidth: 1,
+        borderColor: selected ? selectedBackground : colors.line, backgroundColor: selected ? selectedBackground : colors.input,
       }}
     >
       {dot ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: dot }} /> : null}
-      {icon ? <Ionicons name={icon} size={15} color={selected ? colors.cream : colors.walnut} /> : null}
-      <T size={14} weight="bold" color={selected ? colors.cream : colors.ink}>{label}</T>
+      {icon ? <Ionicons name={icon} size={15} color={selected ? selectedColor : colors.walnut} /> : null}
+      <T size={14} weight="bold" color={selected ? selectedColor : colors.ink}>{label}</T>
     </Pressable>
   );
 }
@@ -268,7 +278,7 @@ export function Segmented<K extends string>({ options, value, onChange, tone = '
       {options.map((o) => {
         const active = o.key === value;
         return (
-          <Pressable key={o.key} onPress={() => onChange(o.key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 20, backgroundColor: active ? colors.sage : 'transparent' }}>
+          <Pressable key={o.key} onPress={() => onChange(o.key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 5, borderRadius: 20, backgroundColor: active ? colors.sage : 'transparent' }}>
             <T size={14} weight="heavy" color={active ? colors.forest : idle}>{o.label}</T>
           </Pressable>
         );
@@ -278,7 +288,7 @@ export function Segmented<K extends string>({ options, value, onChange, tone = '
 }
 
 export function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return <Switch value={value} onValueChange={onChange} trackColor={{ false: colors.linePaper, true: colors.green }} thumbColor={colors.cream} ios_backgroundColor={colors.linePaper} />;
+  return <Pressable accessibilityRole="switch" accessibilityLabel="Notifications" accessibilityState={{ checked: value }} onPress={() => onChange(!value)} style={{ minWidth: 52, minHeight: 44, justifyContent: 'center' }}><View style={{ width: 50, height: 28, borderRadius: 14, padding: 3, backgroundColor: value ? colors.sage : colors.linePaper, alignItems: value ? 'flex-end' : 'flex-start' }}><View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.input }} /></View></Pressable>;
 }
 
 export function Checkbox({ checked, onPress }: { checked: boolean; onPress: () => void }) {
@@ -288,7 +298,7 @@ export function Checkbox({ checked, onPress }: { checked: boolean; onPress: () =
       hitSlop={8}
       style={{ width: 24, height: 24, borderRadius: 6, borderWidth: 1.5, borderColor: checked ? colors.sage : colors.line, backgroundColor: checked ? colors.sage : colors.input, alignItems: 'center', justifyContent: 'center' }}
     >
-      {checked ? <Ionicons name="checkmark" size={16} color={colors.forest} /> : null}
+      {checked ? <Ionicons name="checkmark" size={13} color={colors.forest} /> : null}
     </Pressable>
   );
 }
@@ -302,7 +312,7 @@ export function RoundCheck({ checked, label, onPress }: { checked: boolean; labe
       hitSlop={8}
       style={{ width: 24, height: 24, borderRadius: 12, borderWidth: 1.5, borderColor: checked ? colors.sage : colors.brown, backgroundColor: checked ? colors.sage : 'transparent', alignItems: 'center', justifyContent: 'center' }}
     >
-      {checked ? <Ionicons name="checkmark" size={15} color={colors.forest} /> : label ? <T size={12} weight="heavy" color={colors.brown}>{label}</T> : null}
+      {checked ? <Ionicons name="checkmark" size={13} color={colors.forest} /> : label ? <T size={10} weight="heavy" color={colors.brown}>{label}</T> : null}
     </Pressable>
   );
 }
@@ -312,11 +322,11 @@ export function Stepper({ value, onChange, min = 1, suffix }: { value: number; o
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
       <Pressable onPress={() => onChange(Math.max(min, value - 1))} hitSlop={6} style={{ width: 34, height: 34, borderRadius: 17, borderWidth: 1.5, borderColor: colors.walnut, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.input }}>
-        <Ionicons name="remove" size={18} color={colors.walnut} />
+        <Ionicons name="remove" size={15} color={colors.walnut} />
       </Pressable>
-      <Title size={30} color={colors.ink}>{suffix ? `${value} ${suffix}` : value}</Title>
+      <Title size={25} color={colors.ink}>{suffix ? `${value} ${suffix}` : value}</Title>
       <Pressable onPress={() => onChange(value + 1)} hitSlop={6} style={{ width: 34, height: 34, borderRadius: 17, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}>
-        <Ionicons name="add" size={18} color={colors.forest} />
+        <Ionicons name="add" size={15} color={colors.forest} />
       </Pressable>
     </View>
   );
@@ -360,64 +370,67 @@ export function Tag({ label, tone = 'kraft', dot, center }: { label: string; ton
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 11, borderWidth: 1, borderColor: t.border, backgroundColor: t.bg, alignSelf: center ? 'center' : 'flex-start' }}>
       {dot ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: t.text }} /> : null}
-      <T size={12} weight="heavy" color={t.text}>{label}</T>
+      <T size={10} weight="heavy" color={t.text}>{label}</T>
     </View>
   );
 }
 
 // Category pill used as group headers ("Produce", "Dairy")
-export function CategoryPill({ label }: { label: string }) {
+export function CategoryPill({ label, count }: { label: string; count?: number }) {
+  if (count !== undefined) return <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 16, backgroundColor: colors.sageTint }}><CategoryIcon category={label} size={22} /><T size={12} weight="heavy">{label}</T><T size={11} color={colors.brownLight}>{count} {count === 1 ? 'item' : 'items'}</T></View>;
   return (
     <View style={{ alignSelf: 'flex-start', backgroundColor: colors.brown, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 7 }}>
-      <T size={12} weight="heavy" color={colors.cream}>{label}</T>
+      <T size={10} weight="heavy" color={colors.cream}>{label}</T>
     </View>
   );
 }
 
 // Food icon tile (apple for produce, jar for pantry, ...)
-export function CategoryIcon({ category, size = 36 }: { category: string; size?: number }) {
-  const c = CATEGORY_ICON[category] ?? CATEGORY_ICON.Other;
-  return (
-    <View style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
-      <MaterialCommunityIcons name={c.icon as keyof typeof MaterialCommunityIcons.glyphMap} size={size * 0.62} color={c.fg} />
-    </View>
-  );
+export function CategoryIcon({ category, name, days, size = 36, bare = false }: { category: string; name?: string; days?: number | null; size?: number; bare?: boolean }) {
+  const tone = foodTone(days);
+  const key = foodSymbol(name, category) as keyof typeof foodSymbols;
+  const paths = foodSymbols[key].length ? foodSymbols[key] : foodSymbols.dairy;
+  return <View accessible={false} style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: bare ? 'transparent' : tone.bg, alignItems: 'center', justifyContent: 'center' }}>
+    <Svg pointerEvents="none" width={size} height={size} viewBox="0 0 64 64">{paths.map((path, index) => <Path key={index} d={path.d} fill={path.fill ? tone.fg : 'none'} stroke={path.stroke ? tone.fg : 'none'} strokeWidth={path.width ?? 0} fillRule={path.evenOdd ? 'evenodd' : 'nonzero'} />)}</Svg>
+  </View>;
 }
 
 // ---------- Items ----------
 
 // Two-per-row pantry card with food icon
-export function ItemCard({ name, subtitle, category, onPress, faded }: { name: string; subtitle: string; category: string; onPress?: () => void; faded?: boolean }) {
+export function ItemCard({ name, subtitle, category, days, onPress, faded }: { name: string; subtitle: string; category: string; days?: number | null; onPress?: () => void; faded?: boolean }) {
+  const { width } = useWindowDimensions();
   return (
     <Pressable
       onPress={onPress}
-      style={{ width: '48.5%', flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.kraft, borderWidth: 1.5, borderColor: colors.line, borderRadius: 16, padding: 10, opacity: faded ? 0.6 : 1 }}
+      style={{ width: width < 360 ? '100%' : '48.5%', minHeight: 72, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.field, borderWidth: 1, borderColor: colors.linePaper, borderRadius: 24, padding: 10, opacity: faded ? 0.6 : 1 }}
     >
-      <CategoryIcon category={category} size={34} />
+      <CategoryIcon name={name} days={days} category={category} size={48} />
       <View style={{ flex: 1 }}>
-        <T size={14} weight="heavy" numberOfLines={1}>{name}</T>
-        <T size={12} weight="semibold" color={colors.brownLight} numberOfLines={1}>{subtitle}</T>
+        <T size={14} weight="heavy" numberOfLines={2}>{name}</T>
+        <T size={13} weight="semibold" color={colors.brownLight} numberOfLines={1}>{subtitle}</T>
       </View>
     </Pressable>
   );
 }
 
-export function NavRow({ label, sublabel, onPress, right }: { label: string; sublabel?: string; onPress: () => void; right?: ReactNode }) {
+export function NavRow({ label, sublabel, onPress, right, icon }: { label: string; sublabel?: string; onPress: () => void; right?: ReactNode; icon?: IconName }) {
   return (
     <Pressable onPress={onPress} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 13, gap: 12 }}>
+      {icon ? <Ionicons name={icon} size={20} color={colors.brown} /> : null}
       <View style={{ flex: 1 }}>
-        <T size={16} weight="bold">{label}</T>
-        {sublabel ? <T size={13} weight="regular" color={colors.brownLight}>{sublabel}</T> : null}
+        <T size={14} weight="bold">{label}</T>
+        {sublabel ? <T size={11} weight="regular" color={colors.brownLight}>{sublabel}</T> : null}
       </View>
-      {right ?? <Ionicons name="chevron-forward" size={20} color={colors.walnut} />}
+      {right ?? <Ionicons name="chevron-forward" size={17} color={colors.walnut} />}
     </Pressable>
   );
 }
 
-export function ProgressBar({ value, color = colors.green, height = 8, marker }: { value: number; color?: string; height?: number; marker?: boolean }) {
+export function ProgressBar({ value, color = colors.green, height = 8, marker, trackColor = colors.progressTrack }: { value: number; color?: string; height?: number; marker?: boolean; trackColor?: string }) {
   const pct = Math.max(0, Math.min(1, value)) * 100;
   return (
-    <View style={{ height, borderRadius: height / 2, backgroundColor: colors.field, overflow: marker ? 'visible' : 'hidden', justifyContent: 'center' }}>
+    <View style={{ height, borderRadius: height / 2, backgroundColor: trackColor, overflow: marker ? 'visible' : 'hidden', justifyContent: 'center' }}>
       <View style={{ height: '100%', width: `${pct}%`, backgroundColor: color, borderRadius: height / 2 }} />
       {marker ? <View style={{ position: 'absolute', left: `${pct}%`, marginLeft: -7, width: 14, height: 14, borderRadius: 7, backgroundColor: colors.terra, borderWidth: 2, borderColor: colors.input }} /> : null}
     </View>
@@ -428,11 +441,12 @@ export function ProgressBar({ value, color = colors.green, height = 8, marker }:
 
 // Bottom sheet with grabber (filters, add item, edit item)
 export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+  const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(43,29,20,0.35)' }} />
-        <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 22, paddingTop: 10, paddingBottom: 34, gap: 12, maxHeight: '88%' }}>
+        <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 22, paddingTop: 10, paddingBottom: Math.max(bottom, 16), gap: 12, maxHeight: '88%' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 4 }} />
           <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" bounces={false}>
             {children}
@@ -448,8 +462,8 @@ export function Toast({ message, actionLabel, onAction, bottom = 16 }: { message
   if (!message) return null;
   return (
     <View style={{ position: 'absolute', left: 22, right: 22, bottom, flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.green, borderRadius: 16, paddingHorizontal: 16, paddingVertical: 12 }}>
-      <Ionicons name="checkmark-circle" size={20} color={colors.sage} />
-      <T size={15} weight="bold" color={colors.cream} style={{ flex: 1 }}>{message}</T>
+      <Ionicons name="checkmark-circle" size={17} color={colors.sage} />
+      <T size={13} weight="bold" color={colors.cream} style={{ flex: 1 }}>{message}</T>
       {actionLabel && onAction ? <TextLink label={actionLabel} onPress={onAction} color={colors.amberTint} /> : null}
     </View>
   );
@@ -473,11 +487,13 @@ export function SwipeRow({
   children, onAction, direction = 'left', label = 'Delete', bg = colors.kraft,
 }: { children: ReactNode; onAction: () => void; direction?: 'left' | 'right'; label?: string; bg?: string }) {
   const sign = direction === 'left' ? -1 : 1;
-  const x = useRef(new Animated.Value(0)).current;
+  const [x] = useState(() => new Animated.Value(0));
   const open = useRef(false);
   const actionRef = useRef(onAction);
-  actionRef.current = onAction;
-  const pan = useRef(
+  useEffect(() => { actionRef.current = onAction; }, [onAction]);
+  // PanResponder stores these callbacks; refs are read only when a gesture occurs.
+  // eslint-disable-next-line react-hooks/refs
+  const [pan] = useState(() =>
     PanResponder.create({
       onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
       onPanResponderMove: (_, g) => {
@@ -499,7 +515,7 @@ export function SwipeRow({
       },
       onPanResponderTerminate: () => Animated.spring(x, { toValue: 0, useNativeDriver: true }).start(),
     })
-  ).current;
+  );
   return (
     <View style={{ overflow: 'hidden', borderRadius: 8 }}>
       <Pressable
@@ -513,8 +529,8 @@ export function SwipeRow({
           backgroundColor: colors.terra, alignItems: 'center', justifyContent: 'center', gap: 2,
         }}
       >
-        <Ionicons name="trash-outline" size={20} color={colors.cream} />
-        <T size={12} weight="heavy" color={colors.cream}>{label}</T>
+        <Ionicons name="trash-outline" size={17} color={colors.cream} />
+        <T size={10} weight="heavy" color={colors.cream}>{label}</T>
       </Pressable>
       <Animated.View {...pan.panHandlers} style={{ backgroundColor: bg, transform: [{ translateX: x }] }}>
         {children}

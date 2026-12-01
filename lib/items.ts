@@ -1,5 +1,5 @@
 // Pantry item type + helpers shared by Pantry, Check-in, Grocery and Meals.
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 import { categorize } from './categories';
 import { daysLeft } from './theme';
 
@@ -19,7 +19,7 @@ export type Item = {
 export const ITEM_COLUMNS = 'id, name, expires_at, owner_id, quantity, unit, created_at, category, amount_left, checked_at';
 
 // Everything in stock that you can see (yours + your circle's)
-export async function loadPantry() {
+export async function loadPantry(supabase = getSupabaseClient()) {
   return supabase.from('items').select(ITEM_COLUMNS).eq('status', 'in_stock');
 }
 
@@ -81,7 +81,7 @@ export function addedAgo(i: Item) {
 }
 
 // Gone from the pantry: count it as used unless it had already expired
-export async function finishItem(i: Item, status?: 'used' | 'wasted') {
+export async function finishItem(i: Item, status?: 'used' | 'wasted', supabase = getSupabaseClient()) {
   const d = daysOf(i);
   const s = status ?? (d !== null && d < 0 ? 'wasted' : 'used');
   return supabase.from('items').update({ status: s, finished_at: new Date().toISOString() }).eq('id', i.id);

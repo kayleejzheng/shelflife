@@ -1,10 +1,8 @@
 import type { Session } from '@supabase/supabase-js';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, BackHandler, View } from 'react-native';
 import { useFonts } from 'expo-font';
-import { CaveatBrush_400Regular } from '@expo-google-fonts/caveat-brush';
-import { Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold } from '@expo-google-fonts/nunito';
-import { supabase } from '../../lib/supabase';
+import { liveAuth } from '../../lib/supabase';
 import { AppProvider, Route, RouteName, Tab, useApp } from '../../lib/app';
 import { onReminderTap } from '../../lib/notifications';
 import { colors } from '../../lib/theme';
@@ -15,6 +13,7 @@ import InventoryScreen from '../../screens/InventoryScreen';
 import CheckInScreen from '../../screens/CheckInScreen';
 import ScanScreen from '../../screens/ScanScreen';
 import MealsScreen from '../../screens/MealsScreen';
+import RecipeEditorScreen from '../../screens/RecipeEditorScreen';
 import RecipeScreen from '../../screens/RecipeScreen';
 import CookingScreen from '../../screens/CookingScreen';
 import GroceryScreen from '../../screens/GroceryScreen';
@@ -26,7 +25,7 @@ import SettingsScreen from '../../screens/SettingsScreen';
 import EditProfileScreen from '../../screens/EditProfileScreen';
 
 // Screens that cover the tab bar (matches the Figma frames)
-const FULL_SCREEN: RouteName[] = ['settings', 'editProfile', 'checkin', 'review', 'recipe', 'cooking'];
+const FULL_SCREEN: RouteName[] = ['checkin', 'review', 'recipe', 'cooking', 'recipeEdit'];
 
 function Loading() {
   return (
@@ -41,14 +40,22 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [tab, setTab] = useState<Tab>('pantry');
   const [stack, setStack] = useState<Route[]>([]);
-  const [fontsLoaded] = useFonts({ CaveatBrush_400Regular, Nunito_400Regular, Nunito_600SemiBold, Nunito_700Bold, Nunito_800ExtraBold });
+  useEffect(() => { const subscription = BackHandler.addEventListener('hardwareBackPress', () => { if (stack.length) { setStack((previous) => previous.slice(0, -1)); return true; } if (tab !== 'pantry') { setTab('pantry'); return true; } return false; }); return () => subscription.remove(); }, [stack.length, tab]);
+  const [fontsLoaded] = useFonts({
+    PlaypenSans_600SemiBold: require('../../assets/fonts/PlaypenSans-SemiBold.ttf'),
+    CaveatBrush_400Regular: require('@expo-google-fonts/caveat-brush/400Regular/CaveatBrush_400Regular.ttf'),
+    Nunito_400Regular: require('@expo-google-fonts/nunito/400Regular/Nunito_400Regular.ttf'),
+    Nunito_600SemiBold: require('@expo-google-fonts/nunito/600SemiBold/Nunito_600SemiBold.ttf'),
+    Nunito_700Bold: require('@expo-google-fonts/nunito/700Bold/Nunito_700Bold.ttf'),
+    Nunito_800ExtraBold: require('@expo-google-fonts/nunito/800ExtraBold/Nunito_800ExtraBold.ttf'),
+  });
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
+    liveAuth.getSession().then(({ data }) => {
       setSession(data.session);
       setAuthReady(true);
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, newSession) => {
+    const { data: listener } = liveAuth.onAuthStateChange((_event, newSession) => {
       setSession(newSession);
       if (!newSession) {
         setStack([]);
@@ -78,11 +85,12 @@ export default function App() {
   );
 
   if (!fontsLoaded || !authReady) return <Loading />;
-  if (!session) return <LoginScreen />;
+  const activeSession = session;
+  if (!activeSession) return <LoginScreen />;
 
   const top = stack[stack.length - 1];
   return (
-    <AppProvider session={session} push={push} pop={pop} goTab={goTab} params={top?.params}>
+    <AppProvider key={activeSession.user.id} session={activeSession} push={push} pop={pop} goTab={goTab} params={top?.params}>
       <Main tab={tab} top={top} goTab={goTab} />
     </AppProvider>
   );
@@ -90,6 +98,7 @@ export default function App() {
 
 function Main({ tab, top, goTab }: { tab: Tab; top?: Route; goTab: (t: Tab) => void }) {
   const { loaded, profile } = useApp();
+  const [immersiveScan, setImmersiveScan] = useState(false);
   if (!loaded) return <Loading />;
   if (profile && !profile.onboarded) return <OnboardingScreen />;
 
@@ -100,9 +109,10 @@ function Main({ tab, top, goTab }: { tab: Tab; top?: Route; goTab: (t: Tab) => v
   else if (top?.name === 'checkin') content = <CheckInScreen />;
   else if (top?.name === 'review') content = <ReviewScreen />;
   else if (top?.name === 'suggestions') content = <SuggestionsScreen />;
+  else if (top?.name === 'recipeEdit') content = <RecipeEditorScreen />;
   else if (top?.name === 'recipe') content = <RecipeScreen key={JSON.stringify(top.params)} />;
   else if (top?.name === 'cooking') content = <CookingScreen />;
-  else if (tab === 'scan') content = <ScanScreen onSaved={() => goTab('pantry')} />;
+  else if (tab === 'scan') content = <ScanScreen onSaved={() => goTab('pantry')} onImmersiveChange={setImmersiveScan} />;
   else if (tab === 'meals') content = <MealsScreen />;
   else if (tab === 'grocery') content = <GroceryScreen />;
   else if (tab === 'profile') content = <ProfileScreen />;
@@ -111,7 +121,7 @@ function Main({ tab, top, goTab }: { tab: Tab; top?: Route; goTab: (t: Tab) => v
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1 }}>{content}</View>
-      {!(top && FULL_SCREEN.includes(top.name)) && <TabBar active={tab} onChange={goTab} />}
+      {!(top && FULL_SCREEN.includes(top.name)) && !(tab === 'scan' && immersiveScan) && <TabBar active={tab} onChange={goTab} />}
     </View>
   );
 }

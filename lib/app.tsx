@@ -1,7 +1,7 @@
 // Shared app state: who's logged in, their profile, their circle, and simple navigation.
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 
 export type Profile = {
   id: string;
@@ -16,11 +16,11 @@ export type Profile = {
 export type Circle = { id: string; name: string; invite_code: string; created_by: string; kind: string | null };
 export type Member = { id: string; display_name: string | null; avatar_url: string | null };
 export type Tab = 'pantry' | 'meals' | 'scan' | 'grocery' | 'profile';
-export type RouteName = 'circle' | 'settings' | 'editProfile' | 'checkin' | 'review' | 'suggestions' | 'recipe' | 'cooking';
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type RouteName = 'circle' | 'settings' | 'editProfile' | 'checkin' | 'review' | 'suggestions' | 'recipe' | 'cooking' | 'recipeEdit';
 export type Route = { name: RouteName; params?: any };
 
 type AppState = {
+  supabase: ReturnType<typeof getSupabaseClient>;
   session: Session;
   userId: string;
   email: string;
@@ -32,7 +32,7 @@ type AppState = {
   push: (name: RouteName, params?: unknown) => void;
   pop: () => void;
   goTab: (tab: Tab) => void;
-  params: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  params: any;
   logActivity: (message: string) => Promise<void>;
   nameOf: (userId: string) => string;
 };
@@ -57,10 +57,11 @@ export function AppProvider({
   push: (name: RouteName, params?: unknown) => void;
   pop: () => void;
   goTab: (tab: Tab) => void;
-  params: any; // eslint-disable-line @typescript-eslint/no-explicit-any
+  params: any;
   children: ReactNode;
 }) {
   const userId = session.user.id;
+  const [supabase] = useState(getSupabaseClient);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [circle, setCircle] = useState<Circle | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
@@ -102,10 +103,12 @@ export function AppProvider({
     const { data: people } = await supabase.from('profiles').select('id, display_name, avatar_url').in('id', ids);
     setMembers(people ?? []);
     setLoaded(true);
-  }, [userId, session.user.email]);
+  }, [userId, session.user.email, supabase]);
 
   useEffect(() => {
-    refresh();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return refresh(); });
+    return () => { active = false; };
   }, [refresh]);
 
   const logActivity = useCallback(
@@ -113,7 +116,7 @@ export function AppProvider({
       if (!circle) return;
       await supabase.from('circle_activity').insert({ circle_id: circle.id, message });
     },
-    [circle]
+    [circle, supabase]
   );
 
   const nameOf = useCallback(
@@ -127,6 +130,7 @@ export function AppProvider({
   return (
     <AppContext.Provider
       value={{
+        supabase,
         session,
         userId,
         email: session.user.email ?? '',

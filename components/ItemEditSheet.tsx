@@ -1,7 +1,7 @@
 // Edit an item: name, quantity + unit, expiry date, food type.
 // Used for scanned items (before saving) and for items already in the pantry.
 import { Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { categorize, FOOD_TYPES } from '../lib/categories';
 import { estimateExpiry } from '../lib/shelfLife';
 import { colors, daysLabel, daysLeft, freshness, FRESHNESS_LABEL } from '../lib/theme';
@@ -61,9 +61,9 @@ export default function ItemEditSheet({
       {draft ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <CategoryIcon category={draft.category} size={50} />
+            <CategoryIcon name={draft.name} days={days} category={draft.category} size={42} />
             <View style={{ flex: 1, gap: 4 }}>
-              <Title size={28} color={colors.ink}>{draft.name || 'New item'}</Title>
+              <Title size={24} color={colors.ink}>{draft.name || 'New item'}</Title>
               <Tag label={FRESHNESS_LABEL[f]} tone={f === 'soon' ? 'terra' : f === 'week' ? 'amber' : f === 'none' ? 'kraft' : 'sage'} dot />
             </View>
           </View>
@@ -78,7 +78,7 @@ export default function ItemEditSheet({
           />
 
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <T size={16} weight="heavy">Quantity</T>
+            <T size={13} weight="heavy">Quantity</T>
             <Stepper value={draft.quantity} onChange={(quantity) => set({ quantity })} />
           </View>
           <ChipRow>
@@ -90,13 +90,13 @@ export default function ItemEditSheet({
           <View style={{ gap: 8, paddingVertical: 8, borderTopWidth: 1, borderBottomWidth: 1, borderColor: colors.linePaper }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
               <View>
-                <T size={16} weight="heavy">Expires</T>
-                <T size={13} weight="semibold" color={colors.brownLight}>{daysLabel(days)}</T>
+                <T size={13} weight="heavy">Expires</T>
+                <T size={11} weight="semibold" color={colors.brownLight}>{daysLabel(days)}</T>
               </View>
               {draft.expires_at ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                   <DayButton icon="remove" onPress={() => set({ expires_at: shift(draft.expires_at, -1) })} />
-                  <T size={17} weight="heavy" color={colors.green} style={{ minWidth: 62, textAlign: 'center' }}>{pretty(draft.expires_at)}</T>
+                  <T size={14} weight="heavy" color={colors.green} style={{ minWidth: 62, textAlign: 'center' }}>{pretty(draft.expires_at)}</T>
                   <DayButton icon="add" onPress={() => set({ expires_at: shift(draft.expires_at, 1) })} />
                 </View>
               ) : (
@@ -111,7 +111,7 @@ export default function ItemEditSheet({
             </ChipRow>
           </View>
 
-          <T size={16} weight="heavy">Food type</T>
+          <T size={13} weight="heavy">Food type</T>
           <ChipRow>
             {FOOD_TYPES.map((t) => <Chip key={t} label={t} selected={draft.category === t} onPress={() => set({ category: t })} />)}
           </ChipRow>
@@ -135,7 +135,7 @@ function DayButton({ icon, onPress }: { icon: 'add' | 'remove'; onPress: () => v
       hitSlop={6}
       style={{ width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, borderColor: colors.walnut, backgroundColor: icon === 'add' ? colors.sage : colors.input, alignItems: 'center', justifyContent: 'center' }}
     >
-      <Ionicons name={icon} size={18} color={icon === 'add' ? colors.forest : colors.walnut} />
+      <Ionicons name={icon} size={15} color={icon === 'add' ? colors.forest : colors.walnut} />
     </Pressable>
   );
 }

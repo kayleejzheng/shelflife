@@ -1,5 +1,5 @@
 // Sustainability numbers for My profile, the Review stories and Suggestions.
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 import { categorize } from './categories';
 
 export type Finished = {
@@ -15,7 +15,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 export type MonthStat = { label: string; name: string; used: number; wasted: number; total: number; score: number | null };
-export type Suggestion = { title: string; body: string; category: string; count: number; listItem: string };
+export type Suggestion = { title: string; body: string; category: string; count: number; listItem: string; itemName?: string };
 
 export type EcoStats = {
   months: MonthStat[]; // last 5, oldest first; months[4] is this month
@@ -30,11 +30,12 @@ export type EcoStats = {
   circle: { id: string; items: number }[];
   circleTotal: number;
   suggestions: Suggestion[];
+  jarScore: { current: number | null; previous: number | null };
 };
 
-// Everything finished (used or tossed) by you and your circle in the last 5 months.
-// The "items circle read" policy lets you see your circle-mates' items too.
-export async function loadFinished(): Promise<Finished[]> {
+// Everything finished (used or tossed) by you and your jar in the last 5 months.
+// The "items circle read" policy lets you see your jar-mates' items too.
+export async function loadFinished(supabase = getSupabaseClient()): Promise<Finished[]> {
   const start = new Date();
   start.setMonth(start.getMonth() - 4, 1);
   start.setHours(0, 0, 0, 0);
@@ -49,6 +50,14 @@ export async function loadFinished(): Promise<Finished[]> {
 function sameMonth(date: string, ref: Date) {
   const d = new Date(date);
   return d.getFullYear() === ref.getFullYear() && d.getMonth() === ref.getMonth();
+}
+
+export function averageEcoScore(all: Finished[], memberIds: string[], month: Date): number | null {
+  const scores = [...new Set(memberIds)].flatMap(id => {
+    const rows = all.filter(row => row.owner_id === id && sameMonth(row.finished_at, month));
+    return rows.length ? [100 * rows.filter(row => row.status === 'used').length / rows.length] : [];
+  });
+  return scores.length ? Math.round(scores.reduce((sum, score) => sum + score, 0) / scores.length) : null;
 }
 
 export function computeStats(all: Finished[], userId: string, memberIds: string[]): EcoStats {
@@ -140,6 +149,10 @@ export function computeStats(all: Finished[], userId: string, memberIds: string[
     circle,
     circleTotal,
     suggestions: buildSuggestions(unused, current),
+    jarScore: {
+      current: averageEcoScore(all, memberIds, now),
+      previous: averageEcoScore(all, memberIds, new Date(now.getFullYear(), now.getMonth() - 1, 1)),
+    },
   };
 }
 
@@ -149,17 +162,19 @@ function buildSuggestions(unused: EcoStats['unused'], current: MonthStat): Sugge
     if (u.category === 'Bakery') {
       return {
         title: `Freeze ${lower} early`,
-        body: `You tossed ${u.count === 1 ? 'it once' : `it ${u.count} times`}. Frozen slices keep for weeks and toast fine.`,
+        body: 'Frozen slices keep for weeks and toast fine.',
         category: u.category,
+        itemName: u.name,
         count: u.count,
         listItem: u.name,
       };
     }
     if (u.category === 'Produce') {
       return {
-        title: `Buy ${lower} in smaller amounts`,
-        body: `${u.count === 1 ? 'Some went' : `${u.count} went`} unused this month. A smaller pack fits how fast you actually use it.`,
+        title: /spinach|lettuce|kale/.test(lower) ? `Buy ${lower.replace(/^baby /, '')} in smaller bags` : `Buy ${lower} in smaller amounts`,
+        body: 'A smaller bag fits how fast you actually use it.',
         category: u.category,
+        itemName: u.name,
         count: u.count,
         listItem: `${u.name} (small)`,
       };
@@ -168,6 +183,7 @@ function buildSuggestions(unused: EcoStats['unused'], current: MonthStat): Sugge
       title: `Buy ${lower} in a smaller size`,
       body: `${u.count === 1 ? 'One' : u.count} expired this month. A smaller size is cheaper than tossing a big one.`,
       category: u.category,
+        itemName: u.name,
       count: u.count,
       listItem: `${u.name} (small)`,
     };
@@ -175,7 +191,7 @@ function buildSuggestions(unused: EcoStats['unused'], current: MonthStat): Sugge
   const tips: Suggestion[] = [
     { title: 'Do a weekly check-in', body: 'A 1-minute check-in keeps your pantry accurate, so nothing hides at the back of the fridge.', category: 'Other', count: 0, listItem: '' },
     { title: 'Cook from "Use these first"', body: 'Open Meals for recipes that use whatever expires soonest.', category: 'Produce', count: 0, listItem: '' },
-    { title: 'Share before it spoils', body: 'Offer food you will not finish to your circle with an ingredient request.', category: 'Pantry', count: 0, listItem: '' },
+    { title: 'Share before it spoils', body: 'Offer food you will not finish to your jar with an ingredient request.', category: 'Pantry', count: 0, listItem: '' },
   ];
   if (current.total && current.wasted / current.total > 0.3) tips.unshift({ title: 'Shop with a list', body: 'You tossed a lot this month. Shopping from your grocery list cuts impulse buys.', category: 'Other', count: 0, listItem: '' });
   return [...list, ...tips].slice(0, 3);

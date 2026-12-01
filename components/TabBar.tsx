@@ -1,46 +1,29 @@
-// Bottom tab bar (Figma "Nav/Tab bar"): dark brown bar, cream tile on the active tab,
-// round sage Scan button in the middle.
-import { Image, ImageSourcePropType, Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { colors } from '../lib/theme';
+import { Pressable, View } from 'react-native';
+import { SvgXml } from 'react-native-svg';
+import tabSymbols from '../assets/design/tab-symbols.json';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Tab } from '../lib/app';
+import { colors } from '../lib/theme';
 
-// Icons exported from Figma. scan.png is the receipt-checklist icon, used for Grocery.
-const TABS: { key: Tab; icon?: ImageSourcePropType }[] = [
-  { key: 'pantry', icon: require('../assets/icons/pantry.png') },
-  { key: 'meals', icon: require('../assets/icons/meals.png') },
-  { key: 'scan' },
-  { key: 'grocery', icon: require('../assets/icons/scan.png') },
-  { key: 'profile', icon: require('../assets/icons/profile.png') },
-];
+const tabs = [
+  { key: 'pantry', label: 'Pantry' },
+  { key: 'meals', label: 'Meals' },
+  { key: 'scan', label: 'Scan receipt' },
+  { key: 'grocery', label: 'Grocery list' },
+  { key: 'profile', label: 'Profile' },
+] as const;
 
 export default function TabBar({ active, onChange }: { active: Tab; onChange: (tab: Tab) => void }) {
+  const { bottom } = useSafeAreaInsets();
   return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.tabBar, height: 90, paddingBottom: 20, paddingHorizontal: 8 }}>
-      {TABS.map((t) => {
-        const isActive = t.key === active;
-        if (t.key === 'scan') {
-          return (
-            <Pressable key={t.key} onPress={() => onChange('scan')} style={{ flex: 1, alignItems: 'center' }}>
-              <View
-                style={{
-                  width: 56, height: 56, borderRadius: 28, backgroundColor: colors.sage, borderWidth: 2,
-                  borderColor: isActive ? colors.cream : 'rgba(243,234,219,0.6)', alignItems: 'center', justifyContent: 'center',
-                }}
-              >
-                <Ionicons name="scan-outline" size={28} color={colors.cream} />
-              </View>
-            </Pressable>
-          );
-        }
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.tabBar, paddingBottom: Math.max(bottom, 8), paddingTop: 8, paddingHorizontal: 0, borderTopWidth: 1, borderColor: colors.walnut }}>
+      {tabs.map((tab) => {
+        const selected = active === tab.key;
+        const scan = tab.key === 'scan';
         return (
-          <Pressable key={t.key} onPress={() => onChange(t.key)} style={{ flex: 1, alignItems: 'center' }}>
-            <View style={{ width: 64, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: isActive ? colors.cream : 'transparent' }}>
-              <Image
-                source={t.icon!}
-                style={{ width: 30, height: 32, tintColor: isActive ? colors.walnut : colors.cream }}
-                resizeMode="contain"
-              />
+          <Pressable key={tab.key} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected }} onPress={() => onChange(tab.key)} style={{ flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
+            <View style={{ width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center', backgroundColor: scan ? colors.sage : selected ? colors.cream : 'transparent', borderWidth: scan ? 1 : 0, borderColor: colors.cream }}>
+              <SvgXml xml={tabSymbols[tab.key]} width={34} height={34} color={scan ? colors.cream : selected ? colors.walnut : colors.panel} pointerEvents="none" />
             </View>
           </Pressable>
         );

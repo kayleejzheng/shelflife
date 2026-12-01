@@ -1,15 +1,15 @@
 // Grocery tab: shared list, add flow (suggestions -> quantity sheet -> Undo toast),
 // "Running low" from pantry stock, swipe left to delete.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, Pressable, TextInput, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { Alert, Pressable, TextInput, View, useWindowDimensions } from 'react-native';
+import RestingBuddy from '../components/RestingBuddy';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../lib/app';
 import { categorize, groupBy } from '../lib/categories';
 import { colors, fonts } from '../lib/theme';
 import { fraction, Item, ITEM_COLUMNS, unitWord } from '../lib/items';
 import {
-  Avatar, Button, Card, CategoryIcon, CategoryPill, Checkbox, Chip, ChipRow, EmptyText, IconButton, ProgressBar, Screen, Sheet,
+  Button, Card, CategoryIcon, CategoryPill, Checkbox, Chip, ChipRow, EmptyText, IconButton, ProgressBar, Screen, Sheet,
   Stepper, SwipeRow, T, Tag, TextLink, Title, Toast,
 } from '../components/ui';
 
@@ -29,7 +29,10 @@ function qtyText(n: number, unit: string) {
 }
 
 export default function GroceryScreen() {
-  const { userId, circle, members, nameOf, logActivity } = useApp();
+  const { supabase, userId, circle, members, nameOf, logActivity } = useApp();
+  const memberKey = members.map(member => member.id).join(',');
+  const { width } = useWindowDimensions();
+  const mascotWidth = width < 360 ? 64 : 81.12;
   const [rows, setRows] = useState<GroceryItem[]>([]);
   const [low, setLow] = useState<Item[]>([]);
   const [hideLow, setHideLow] = useState(false);
@@ -45,7 +48,7 @@ export default function GroceryScreen() {
     setRefreshing(true);
     const [list, stock, past] = await Promise.all([
       supabase.from('grocery_items').select('id, name, quantity, category, checked, added_by').order('created_at'),
-      supabase.from('items').select(ITEM_COLUMNS).eq('owner_id', userId).eq('status', 'in_stock').lte('amount_left', 0.25),
+      supabase.from('items').select(ITEM_COLUMNS).in('owner_id', memberKey ? memberKey.split(',') : [userId]).eq('status', 'in_stock').lte('amount_left', 0.25),
       supabase.from('items').select('name').eq('owner_id', userId).order('created_at', { ascending: false }).limit(60),
     ]);
     setRefreshing(false);
@@ -53,10 +56,12 @@ export default function GroceryScreen() {
     setRows(list.data ?? []);
     setLow((stock.data ?? []) as Item[]);
     setHistory([...new Set((past.data ?? []).map((p) => p.name))]);
-  }, [userId]);
+  }, [userId, supabase, memberKey]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return load(); });
+    return () => { active = false; };
   }, [load]);
 
   function showToast(msg: string, undo: () => void) {
@@ -109,6 +114,7 @@ export default function GroceryScreen() {
   }
 
   async function addLow(items: Item[]) {
+    if (!items.length) return;
     const added = await insert(items.map((i) => ({ name: i.name, quantity: String(fraction(i.quantity ?? 1)) })));
     if (added.length) showToast(added.length === 1 ? `${added[0].name} added` : `${added.length} items added`, () => remove(added.map((a) => a.id), false));
   }
@@ -137,16 +143,18 @@ export default function GroceryScreen() {
   return (
     <View style={{ flex: 1 }}>
       <Screen onRefresh={load} refreshing={refreshing}>
-        <View>
-          <Title size={40}>Grocery List</Title>
+        <View style={{ paddingRight: width < 360 ? 118 : 90 }}>
+          <Title size={width < 360 ? 24 : 32}>Grocery List</Title>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Ionicons name="people-outline" size={16} color={colors.brownLight} />
-            <T size={14} weight="semibold" color={colors.brownLight}>{circle ? `${circle.name} · shared` : 'Just you'}</T>
+            <Ionicons name="people-outline" size={13} color={colors.brownLight} />
+            <T size={12} numberOfLines={1} weight="semibold" color={colors.brownLight} style={{ flex: 1 }}>{circle ? `${circle.name} · shared` : 'Just you'}</T>
           </View>
         </View>
 
         <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-          <View style={{ flex: 1, height: 48, borderRadius: 16, borderWidth: 1.5, borderColor: focused ? colors.green : colors.line, backgroundColor: colors.input, paddingHorizontal: 16, justifyContent: 'center' }}>
+          <View style={{ flex: 1, height: 42 }}>
+            <RestingBuddy width={mascotWidth} right={4} />
+            <View style={{ flex: 1, borderRadius: 12, borderWidth: 1, borderColor: focused ? colors.green : colors.line, backgroundColor: colors.field, paddingHorizontal: 16, justifyContent: 'center' }}>
             <TextInput
               value={draft}
               onChangeText={setDraft}
@@ -156,11 +164,12 @@ export default function GroceryScreen() {
               onBlur={() => setFocused(false)}
               onSubmitEditing={() => startAdd(draft)}
               returnKeyType="done"
-              style={{ fontFamily: fonts.regular, fontSize: 16, color: colors.ink }}
+              style={{ fontFamily: fonts.regular, fontSize: 14, color: colors.ink }}
             />
+            </View>
           </View>
-          <Pressable onPress={() => startAdd(draft)} style={{ width: 52, height: 48, borderRadius: 14, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="arrow-forward" size={24} color={colors.forest} />
+          <Pressable onPress={() => startAdd(draft)} style={{ width: 44, height: 42, borderRadius: 14, backgroundColor: colors.sage, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="arrow-forward" size={20} color={colors.forest} />
           </Pressable>
         </View>
 
@@ -177,79 +186,77 @@ export default function GroceryScreen() {
                   onPress={() => startAdd(s)}
                   style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderTopWidth: i ? 1 : 0, borderColor: colors.linePaper }}
                 >
-                  <CategoryIcon category={categorize(s)} size={32} />
-                  <T size={16} weight="semibold" style={{ flex: 1 }}>
+                  <CategoryIcon name={s} category={categorize(s)} size={27} />
+                  <T size={13} weight="semibold" style={{ flex: 1 }}>
                     {startsWith ? (
                       <>
-                        <T size={16} weight="heavy">{s.slice(0, q.length)}</T>
+                        <T size={13} weight="heavy">{s.slice(0, q.length)}</T>
                         {s.slice(q.length)}
                       </>
                     ) : s}
                   </T>
-                  {already ? <Tag label="On list" tone="kraft" /> : <IconButton icon="add" variant="sage" size={30} onPress={() => startAdd(s)} />}
+                  {already ? <Tag label="On list" tone="kraft" /> : <IconButton icon="add" variant="sage" size={25} onPress={() => startAdd(s)} />}
                 </Pressable>
               );
             })}
           </Card>
         ) : null}
 
-        {lowVisible.length && !draft ? (
-          <Card tone="amber" style={{ gap: 4 }}>
+        {!draft ? (
+          <Card tone="amber" style={{ gap: 6, padding: 10, borderRadius: 20 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.amber, alignItems: 'center', justifyContent: 'center' }}>
-                <Ionicons name="trending-down" size={16} color={colors.cream} />
+                <Ionicons name="trending-down" size={13} color={colors.cream} />
               </View>
-              <T size={16} weight="heavy" style={{ flex: 1 }}>Running low</T>
-              <TextLink label="Ignore all" onPress={() => setHideLow(true)} color={colors.walnut} size={13} />
-              <Button small label="Add all" onPress={() => addLow(lowVisible)} style={{ height: 30, paddingHorizontal: 12 }} />
+              <T size={13} weight="heavy" style={{ flex: 1 }}>Running low</T>
+              <TextLink label="Ignore all" onPress={() => setHideLow(true)} color={colors.walnut} size={11} />
+              <Button small label="Add all" disabled={!lowVisible.length} onPress={() => addLow(lowVisible)} style={{ height: 30, paddingHorizontal: 12 }} />
             </View>
+            {!lowVisible.length ? <T size={12} color={colors.brownLight}>{hideLow ? 'Low-stock suggestions dismissed.' : 'Nothing is running low right now.'}</T> : null}
             {lowVisible.map((l) => {
               const left = (l.amount_left ?? 1) * (l.quantity ?? 1);
               return (
-                <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderTopWidth: 1, borderColor: colors.amber }}>
-                  <CategoryIcon category={l.category || categorize(l.name)} size={30} />
-                  <T size={15} weight="bold" style={{ flex: 1 }}>{l.name}</T>
-                  <T size={13} weight="regular" color={colors.brownLight}>{(l.amount_left ?? 1) <= 0.1 ? 'Almost out' : `${fraction(left)} ${unitWord(l.unit, left)} left`}</T>
-                  <IconButton icon="add" variant="sage" size={28} onPress={() => addLow([l])} />
+                <View key={l.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 10, backgroundColor: colors.field }}>
+                  <CategoryIcon name={l.name} category={l.category || categorize(l.name)} size={25} />
+                  <T size={13} weight="bold" style={{ flex: 1 }}>{l.name}</T>
+                  <T size={11} weight="regular" color={colors.brownLight}>{(l.amount_left ?? 1) < 0.25 ? 'Almost out' : `${fraction(left)} ${unitWord(l.unit, left)} left`}</T>
+                  <IconButton icon="add" variant="sage" size={24} onPress={() => addLow([l])} />
                 </View>
               );
             })}
           </Card>
         ) : null}
 
-        {rows.length ? (
-          <Card tone="kraft" style={{ gap: 8 }}>
+          <Card tone="field" style={{ gap: 10, padding: 12, borderRadius: 20 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <T size={14} weight="heavy">{`${done} of ${rows.length}`}</T>
+              <T size={12} weight="heavy">{`${done} of ${rows.length}`}</T>
               <View style={{ flex: 1 }}><ProgressBar value={rows.length ? done / rows.length : 0} color={colors.sage} /></View>
-              {done ? <TextLink label="Clear checked" size={13} color={colors.walnut} onPress={() => remove(rows.filter((r) => r.checked).map((r) => r.id))} /> : null}
+              {done ? <TextLink label="Clear checked" size={11} color={colors.walnut} onPress={() => remove(rows.filter((r) => r.checked).map((r) => r.id))} /> : null}
             </View>
             {groups.map((g) => (
               <View key={g.category} style={{ gap: 2 }}>
-                <CategoryPill label={g.category} />
+                <CategoryPill count={g.rows.length} label={g.category} />
                 {g.rows.map((r) => {
-                  const adder = members.find((m) => m.id === r.added_by);
                   return (
                     <SwipeRow key={r.id} onAction={() => remove([r.id])}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, backgroundColor: colors.kraft }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, backgroundColor: colors.field, borderBottomWidth: 0.5, borderColor: colors.linePaper }}>
                         <Checkbox checked={r.checked} onPress={() => toggle(r)} />
-                        <View style={{ opacity: r.checked ? 0.5 : 1 }}><CategoryIcon category={g.category} size={28} /></View>
+                        <View style={{ opacity: r.checked ? 0.5 : 1 }}><CategoryIcon name={r.name} category={g.category} size={24} /></View>
                         <Pressable onPress={() => toggle(r)} style={{ flex: 1 }}>
-                          <T size={16} weight="bold" color={r.checked ? colors.brownLight : colors.ink} strike={r.checked}>{r.name}</T>
+                          <T size={13} weight="bold" color={r.checked ? colors.brownLight : colors.ink} strike={r.checked}>{r.name}</T>
+                          <T size={10} weight="regular" color={colors.brownLight}>{'Added by ' + (r.added_by === userId ? 'you' : nameOf(r.added_by))}</T>
                         </Pressable>
-                        {r.quantity && r.quantity !== '1' ? <T size={13} weight="regular" color={colors.brownLight}>{r.quantity}</T> : null}
-                        <Avatar id={r.added_by} name={nameOf(r.added_by)} url={adder?.avatar_url} size={22} />
+                        {r.quantity && r.quantity !== '1' ? <T size={11} weight="regular" color={colors.brownLight}>{r.quantity}</T> : null}
+
                       </View>
                     </SwipeRow>
                   );
                 })}
               </View>
             ))}
-            <T size={12} weight="regular" color={colors.brownLight} center>Swipe left on an item to delete it.</T>
+            <T size={10} weight="regular" color={colors.brownLight} center>Swipe left on an item to delete it.</T>
+            {!rows.length ? <EmptyText>Your list is empty. Type above to add something.</EmptyText> : null}
           </Card>
-        ) : !draft ? (
-          <EmptyText>Your list is empty. Type above to add something.</EmptyText>
-        ) : null}
         <View style={{ height: 50 }} />
       </Screen>
 
@@ -260,12 +267,12 @@ export default function GroceryScreen() {
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
               <CategoryIcon category={categorize(adding.name)} size={56} />
               <View style={{ gap: 4 }}>
-                <Title size={30} color={colors.ink}>{adding.name}</Title>
+                <Title size={25} color={colors.ink}>{adding.name}</Title>
                 <Tag label={categorize(adding.name)} tone="kraft" />
               </View>
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <T size={16} weight="heavy">How many?</T>
+              <T size={13} weight="heavy">How many?</T>
               <Stepper value={adding.count} onChange={(count) => setAdding((a) => (a ? { ...a, count } : a))} />
             </View>
             <ChipRow>

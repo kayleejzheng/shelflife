@@ -1,0 +1,22 @@
+{
+  "reference": "Mockup 3.pdf (user-provided Figma export)",
+  "bag-happy.png": "Original transparent mascot: image 6278 and its PDF alpha mask. Background and rings are separate native elements.",
+  "bag-soon.png": "Original transparent mascot: image 1876 and its PDF alpha mask.",
+  "bag-expired.png": "Original transparent mascot: image 6672 and its PDF alpha mask.",
+  "bag-cleanout.png": "Original transparent mascot: image 4210 and its PDF alpha mask.",
+  "bag-low.png": "Original transparent mascot: image 7172 and its PDF alpha mask.",
+  "chef.png": "PDF image 1446 with original transparency mask 1444.",
+  "celebrate.png": "PDF image 1746 with original transparency mask 1744.",
+  "wordmark.png": "PDF image 844 with original transparency mask 842.",
+  "pattern.png / pattern@2x.png": "Pantry food-pattern vectors from PDF form 6408, rendered with original transforms and opacity at 390x844 and 780x1688.",
+  "headings.json": "Archived outlined headings from the earlier export; current headings render as live Playpen Sans Semibold from typography.pdf.",
+  "tab-symbols.json": "Original navigation symbol paths from PDF form 6418, centered on a 34x34 viewBox; currentColor supports active/inactive states.",
+  "checkin-symbol.json": "Check/cross cards redrawn using the PDF geometry and colors.",
+  "bag-scan.png": "Original camera-screen mascot from PDF image 1720 with its transparency mask 1718. Positioned behind the receipt card.",
+  "scan-background.jpg": "Original preblurred camera-screen image 1724. Its masked outer edge stays outside the viewport; geometry and tint match PDF form 1726.",
+  "food-symbols.json": "Original filled vector outlines from icons.pdf: 21 item symbols and four category fallbacks. Status colors come from colors.pdf.",
+  "bag-neutral.png": "components.pdf original mascot image 38, with its original alpha mask. No new product trigger is inferred.",
+  "bag-joyful.png": "components.pdf original mascot image 34, with its original alpha mask. No new product trigger is inferred.",
+  "PlaypenSans-SemiBold.ttf": "Static Playpen Sans Semibold from expo/google-fonts, per typography.pdf; OFL license in assets/fonts.",
+  "jar-glass.json": "Original glass, outline, lid, and reflection paths from Mockup 3.pdf. Sage gradient is PDF functions 3634/4354/5438: #A9C09A to #88A87F. Reflection uses #FFFBF2 at 55% opacity. JarGauge applies the requested translucent treatment: 10% ivory glass and 88% colored fill, preserving the backdrop. Review member variants use the design system amber/terracotta/sage colors and matching lids."
+}

@@ -2,9 +2,9 @@
 import * as ImagePicker from 'expo-image-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import { decode } from 'base64-arraybuffer';
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 
-export async function pickAndUploadAvatar(userId: string): Promise<string | null> {
+export async function pickAndUploadAvatar(userId: string, supabase = getSupabaseClient()): Promise<string | null> {
   const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
   if (result.canceled) return null;
   const small = await ImageManipulator.manipulateAsync(

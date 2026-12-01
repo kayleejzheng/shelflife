@@ -1,5 +1,5 @@
 // Recipes + "how much of this can I make from my pantry".
-import { supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 import { matchesIngredient } from './categories';
 import { daysLeft } from './theme';
 import { fraction } from './items';
@@ -19,7 +19,7 @@ export type Scored = Recipe & { have: string[]; missing: string[]; usesSoon: str
 
 export const RECIPE_COLUMNS = 'id, name, ingredients, amounts, steps, servings, diet_tags, owner_id';
 
-export async function loadPantryLite() {
+export async function loadPantryLite(supabase = getSupabaseClient()) {
   const { data } = await supabase.from('items').select('id, name, expires_at, owner_id, amount_left').eq('status', 'in_stock');
   return (data ?? []) as PantryLite[];
 }
@@ -34,7 +34,7 @@ export function titleCase(s: string) {
 }
 
 export function score(raw: Recipe, pantry: PantryLite[]): Scored {
-  const r = { ...raw, name: titleCase(raw.name), ingredients: raw.ingredients.map(titleCase) };
+  const r = { ...raw, name: cap(raw.name), ingredients: raw.ingredients.map(cap) };
   const have: string[] = [];
   const missing: string[] = [];
   let usesSoon: string | null = null;

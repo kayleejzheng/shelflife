@@ -3,12 +3,12 @@ export const colors = {
   background: '#FBF3E2',  // Surface/Background
   input: '#FFFBF2',       // Surface/Input
   field: '#F6E8C8',       // Surface/Field
-  kraft: '#E2C99F',       // Surface/Kraft (cards)
+  kraft: '#E2C99F',       // Light paper cards
   cream: '#F3EADB',       // Surface/Cream
   linePaper: '#CDB07E',   // Line/Paper
   line: '#B8915F',        // Line/Kraft
   brownLight: '#74624F',  // Brown/Light (secondary text)
-  brown: '#8A6A4E',       // Brown/Medium (selected chips)
+  brown: '#79654E',       // Selected chips and secondary buttons
   walnut: '#5C3C25',      // Brown/Walnut
   ink: '#2B1D14',         // Brown/Ink (main text)
   sage: '#8FB08F',        // Green/Sage (primary buttons)
@@ -16,15 +16,19 @@ export const colors = {
   green: '#354A39',       // Dark Green (titles, review stories)
   amberTint: '#F3DDA3',
   amber: '#C98A2B',
+  bronze: '#7E5A1E',
   terraTint: '#F4D6C2',
   terra: '#A8431F',
-  placeholder: '#9A8468',
-  tabBar: '#6E5844',
-  sageTint: '#DCE7D6',
+  placeholder: '#9A8568',
+  tabBar: '#79654E',
+  sageTint: '#D8E6CF',
+  panel: '#E2C99F',
+  progressTrack: '#B8915F', // Darker unfilled track requested in visual review.
 };
 
 export const fonts = {
-  brand: 'CaveatBrush_400Regular', // titles and the wordmark
+  brand: 'PlaypenSans_600SemiBold',
+  wordmark: 'CaveatBrush_400Regular',
   regular: 'Nunito_400Regular',
   semibold: 'Nunito_600SemiBold',
   bold: 'Nunito_700Bold',

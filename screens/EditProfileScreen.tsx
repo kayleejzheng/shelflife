@@ -1,7 +1,6 @@
 // Edit profile: photo, display name, dietary preferences (incl. Halal/Kosher), anything to avoid.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Alert, Pressable, View } from 'react-native';
-import { supabase } from '../lib/supabase';
 import { useApp } from '../lib/app';
 import { pickAndUploadAvatar } from '../lib/avatar';
 import { colors, DIETS } from '../lib/theme';
@@ -9,25 +8,20 @@ import { Button, Chip, ChipRow, Field, Header, ProfilePhoto, Screen, SectionLabe
 import { DIET_ICONS } from './OnboardingScreen';
 
 export default function EditProfileScreen() {
-  const { userId, profile, pop, refresh } = useApp();
-  const [name, setName] = useState('');
-  const [diets, setDiets] = useState<string[]>([]);
-  const [avoid, setAvoid] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const { supabase, userId, profile, pop, refresh } = useApp();
+  const [name, setName] = useState(profile?.display_name ?? '');
+  const [diets, setDiets] = useState<string[]>(profile?.dietary ?? []);
+  const [avoid, setAvoid] = useState(profile?.avoid ?? '');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url ?? null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    setName(profile?.display_name ?? '');
-    setDiets(profile?.dietary ?? []);
-    setAvoid(profile?.avoid ?? '');
-    setAvatarUrl(profile?.avatar_url ?? null);
-  }, [profile]);
+
 
   async function changePhoto() {
     setUploading(true);
     try {
-      const url = await pickAndUploadAvatar(userId);
+      const url = await pickAndUploadAvatar(userId, supabase);
       if (url) setAvatarUrl(url);
     } catch (e) {
       Alert.alert('Upload failed', e instanceof Error ? e.message : String(e));
@@ -58,7 +52,7 @@ export default function EditProfileScreen() {
         </Pressable>
         <TextLink label={uploading ? 'Uploading...' : 'Change photo'} onPress={changePhoto} />
       </View>
-      <Field label="Display name" value={name} onChangeText={setName} placeholder="Your name" hint="Shown to people in your circles" />
+      <Field label="Display name" value={name} onChangeText={setName} placeholder="Your name" hint="Shown to people in your jars" />
       <SectionLabel>Dietary preferences</SectionLabel>
       <ChipRow>
         {DIETS.map((d) => (

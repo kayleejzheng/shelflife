@@ -4,18 +4,20 @@ import { useApp } from './app';
 import { computeStats, EcoStats, loadFinished } from './stats';
 
 export function useEcoStats() {
-  const { userId, members } = useApp();
+  const { supabase, userId, members } = useApp();
   const [stats, setStats] = useState<EcoStats | null>(null);
   const memberKey = members.map((m) => m.id).join(',');
 
   const reload = useCallback(async () => {
-    const rows = await loadFinished();
+    const rows = await loadFinished(supabase);
     const ids = memberKey ? memberKey.split(',') : [userId];
     setStats(computeStats(rows, userId, ids));
-  }, [userId, memberKey]);
+  }, [userId, memberKey, supabase]);
 
   useEffect(() => {
-    reload();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return reload(); });
+    return () => { active = false; };
   }, [reload]);
 
   return { stats, reload };

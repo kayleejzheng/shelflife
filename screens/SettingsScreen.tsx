@@ -1,7 +1,7 @@
 // Settings: account, reminders (expiring food + weekly check-in), support, log out.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Alert, Linking, View } from 'react-native';
-import { supabase } from '../lib/supabase';
 import { useApp } from '../lib/app';
 import { setReminders } from '../lib/notifications';
 import { colors, SUPPORT_EMAIL } from '../lib/theme';
@@ -11,13 +11,10 @@ import PromptModal, { PromptField } from '../components/PromptModal';
 type Editing = 'email' | 'password' | 'phone' | null;
 
 export default function SettingsScreen() {
-  const { userId, email, profile, pop, push, refresh } = useApp();
-  const [notifications, setNotifications] = useState(true);
+  const { supabase, userId, email, profile, pop, refresh } = useApp();
+  const [notifications, setNotifications] = useState(profile?.notifications ?? true);
   const [editing, setEditing] = useState<Editing>(null);
 
-  useEffect(() => {
-    setNotifications(profile?.notifications ?? true);
-  }, [profile]);
 
   async function toggleNotifications(on: boolean) {
     setNotifications(on);
@@ -68,29 +65,28 @@ export default function SettingsScreen() {
       <Screen>
         <Header title="Settings" onBack={pop} />
 
-        <SectionLabel>Account</SectionLabel>
-        <Card tone="input" style={{ gap: 0, paddingVertical: 2 }}>
-          <NavRow label="Change email" sublabel={email} onPress={() => setEditing('email')} />
+        <SectionLabel size={12}>Account</SectionLabel>
+        <Card style={{ gap: 0, paddingVertical: 2, backgroundColor: colors.panel }}>
+          <NavRow icon="mail-outline" label="Change email" onPress={() => setEditing('email')} />
           <Divider />
-          <NavRow label="Change password" onPress={() => setEditing('password')} />
+          <NavRow icon="lock-closed-outline" label="Change password" onPress={() => setEditing('password')} />
           <Divider />
-          <NavRow label={profile?.phone ? 'Phone number' : 'Add phone number'} sublabel={profile?.phone ?? undefined} onPress={() => setEditing('phone')} />
-          <Divider />
-          <NavRow label="Edit profile" sublabel="Name, photo, dietary preferences" onPress={() => push('editProfile')} />
+          <NavRow icon="call-outline" label={profile?.phone ? 'Phone number' : 'Add phone number'} sublabel={profile?.phone ?? undefined} onPress={() => setEditing('phone')} />
         </Card>
 
-        <SectionLabel>Notifications</SectionLabel>
-        <Card tone="input" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <SectionLabel size={12}>Preferences</SectionLabel>
+        <Card style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.panel }}>
+          <Ionicons name="notifications-outline" size={20} color={colors.brown} />
           <View style={{ flex: 1 }}>
-            <T size={16} weight="bold">Reminders</T>
-            <T size={13} weight="regular" color={colors.brownLight}>Daily nudge about expiring food, plus a weekly check-in on Sundays to update your stock</T>
+            <T size={14} weight="bold">Notifications</T>
+            <T size={12} weight="regular" color={colors.brownLight}>Alerts and reminders</T>
           </View>
           <Toggle value={notifications} onChange={toggleNotifications} />
         </Card>
 
-        <SectionLabel>Support</SectionLabel>
-        <Card tone="input" style={{ gap: 0, paddingVertical: 2 }}>
-          <NavRow label="Help & support" onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=ShelfLife%20help`)} />
+        <SectionLabel size={12}>Support</SectionLabel>
+        <Card style={{ gap: 0, paddingVertical: 2, backgroundColor: colors.panel }}>
+          <NavRow icon="help-circle-outline" label="Help & support" onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=ShelfLife%20help`)} />
         </Card>
 
         <View style={{ marginTop: 12 }}>

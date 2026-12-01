@@ -1,17 +1,19 @@
 // Pantry tab: buddy home, check-in banner, search + filters, "Use these first", expandable item cards.
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '../lib/supabase';
+import { ActivityIndicator, Alert, Pressable, View, useWindowDimensions } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useApp } from '../lib/app';
 import { CATEGORY_ORDER, fitsDiet, FOOD_TYPES } from '../lib/categories';
 import {
   colors, daysLabel, DIETS, Freshness, freshness, FRESHNESS_COLOR, FRESHNESS_LABEL, plural,
 } from '../lib/theme';
 import {
-  addedAgo, daysOf, finishItem, freshnessFraction, isStale, Item, itemCategory, leftLabel, loadPantry, qtyLabel,
+  addedAgo, daysOf, finishItem, freshnessFraction, Item, itemCategory, leftLabel, loadPantry, qtyLabel,
 } from '../lib/items';
 import { lookupNutrition, Nutrition } from '../lib/nutrition';
+import Buddy from '../components/Buddy';
+import { selectBuddyStatus } from '../lib/buddy';
+import AmountSlider from '../components/AmountSlider';
 import ItemEditSheet, { ItemDraft } from '../components/ItemEditSheet';
 import {
   Avatar, Button, Card, CategoryIcon, Chip, ChipRow, EmptyText, IconButton, ItemCard, ProgressBar, Screen, SearchBar,
@@ -27,16 +29,10 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: 'az', label: 'A to Z' },
   { key: 'recent', label: 'Recently added' },
 ];
-const AMOUNTS = [
-  { v: 1, label: 'Full' },
-  { v: 0.75, label: '3/4' },
-  { v: 0.5, label: '1/2' },
-  { v: 0.25, label: '1/4' },
-  { v: 0.1, label: 'Almost out' },
-];
 
 export default function InventoryScreen() {
-  const { userId, circle, profile, push, goTab, nameOf, logActivity, members } = useApp();
+  const { supabase, userId, circle, profile, push, goTab, nameOf, logActivity, members } = useApp();
+  const { width } = useWindowDimensions();
   const [items, setItems] = useState<Item[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -47,23 +43,29 @@ export default function InventoryScreen() {
   const [showFilters, setShowFilters] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ item: Item; draft: ItemDraft } | null>(null);
+  const [clock, setClock] = useState(() => new Date());
+  const [loadFailed, setLoadFailed] = useState(false);
+  useEffect(() => { const timer = setInterval(() => setClock(new Date()), 60000); return () => clearInterval(timer); }, []);
   const [nutrition, setNutrition] = useState<{ item: Item; data: Nutrition | null; loading: boolean } | null>(null);
 
   const load = useCallback(async () => {
     setRefreshing(true);
-    const { data, error } = await loadPantry();
+    const { data, error } = await loadPantry(supabase);
     setRefreshing(false);
     setLoading(false);
+    setLoadFailed(!!error);
     if (error) return Alert.alert('Load failed', error.message);
     setItems((data ?? []) as Item[]);
-  }, []);
+  }, [supabase]);
 
   useEffect(() => {
-    load();
+    let active = true;
+    void Promise.resolve().then(() => { if (active) return load(); });
+    return () => { active = false; };
   }, [load]);
 
   const mine = items.filter((i) => i.owner_id === userId);
-  const staleCount = mine.filter(isStale).length;
+  const buddy = selectBuddyStatus(items, userId, !loading && !loadFailed, clock);
   const othersLabel = circle?.kind || 'Roommates';
 
   const visible = useMemo(() => {
@@ -110,7 +112,7 @@ export default function InventoryScreen() {
   }
 
   async function finish(item: Item, status: 'used' | 'wasted') {
-    const { error } = await finishItem(item, status);
+    const { error } = await finishItem(item, status, supabase);
     if (error) return Alert.alert('Update failed', error.message);
     setItems((prev) => prev.filter((i) => i.id !== item.id));
     setOpenId(null);
@@ -160,7 +162,7 @@ export default function InventoryScreen() {
     const { error } = await supabase.from('circle_requests').insert({ circle_id: circle.id, item_name: item.name });
     if (error) return Alert.alert('Request failed', error.message);
     logActivity(`${nameOf(userId)} asked for ${item.name}`);
-    Alert.alert('Request sent', `${nameOf(item.owner_id)} will see it in your circle.`);
+    Alert.alert('Request sent', `${nameOf(item.owner_id)} will see it in your jar.`);
   }
 
   async function showNutrition(item: Item) {
@@ -173,31 +175,19 @@ export default function InventoryScreen() {
     }
   }
 
-  function renderRows(rows: Item[]) {
-    const out: ReactNode[] = [];
-    let pair: Item[] = [];
-    const flush = () => {
-      if (!pair.length) return;
-      out.push(
-        <View key={pair[0].id + 'row'} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          {pair.map((i) => (
-            <ItemCard key={i.id} name={i.name} subtitle={leftLabel(i)} category={itemCategory(i)} onPress={() => setOpenId(i.id)} />
-          ))}
-        </View>
-      );
-      pair = [];
-    };
-    for (const i of rows) {
-      if (i.id === openId) {
-        flush();
-        out.push(<View key={i.id}>{expanded(i)}</View>);
-      } else {
-        pair.push(i);
-        if (pair.length === 2) flush();
+  function renderRows(rows: readonly Item[]) {
+    const cards: ReactNode[] = [];
+    let index = 0;
+    while (index < rows.length) {
+      const item = rows[index];
+      if (item.id === openId) { cards.push(<View key={item.id}>{expanded(item)}</View>); index++; }
+      else {
+        const pair = rows.slice(index, index + (width < 360 || rows[index + 1]?.id === openId ? 1 : 2));
+        cards.push(<View key={item.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>{pair.map((entry) => <ItemCard key={entry.id} name={entry.name} days={daysOf(entry)} subtitle={leftLabel(entry)} category={itemCategory(entry)} onPress={() => setOpenId(entry.id)} />)}</View>);
+        index += pair.length;
       }
     }
-    flush();
-    return out;
+    return cards;
   }
 
   function expanded(item: Item) {
@@ -209,47 +199,31 @@ export default function InventoryScreen() {
     return (
       <Card style={{ gap: 12, padding: 16 }}>
         <Pressable onPress={() => setOpenId(null)} style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <CategoryIcon category={itemCategory(item)} size={46} />
+          <CategoryIcon name={item.name} days={daysOf(item)} category={itemCategory(item)} size={39} />
           <View style={{ flex: 1 }}>
-            <T size={19} weight="heavy">{item.name}</T>
-            <T size={13} weight="semibold" color={colors.brownLight}>{`${itemCategory(item)} · ${qtyLabel(item.quantity, item.unit)}`}</T>
+            <T size={16} weight="heavy">{item.name}</T>
+            <T size={11} weight="semibold" color={colors.brownLight}>{`${itemCategory(item)} · ${qtyLabel(item.quantity, item.unit)}`}</T>
           </View>
           <Tag label={f === 'none' ? 'No date' : FRESHNESS_LABEL[f]} tone={f === 'soon' ? 'terra' : f === 'week' ? 'amber' : 'sage'} />
-          {isMine ? <IconButton icon="create-outline" variant="cream" size={36} onPress={() => startEdit(item)} /> : null}
+          {isMine ? <IconButton icon="create-outline" variant="cream" size={30} onPress={() => startEdit(item)} /> : null}
         </Pressable>
         <View style={{ height: 1, backgroundColor: colors.linePaper }} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          <T size={14} weight="bold" color={colors.brownLight}>Freshness</T>
-          <T size={14} weight="heavy" color={FRESHNESS_COLOR[f]}>{daysLabel(d)}</T>
+          <T size={12} weight="bold" color={colors.brownLight}>Freshness</T>
+          <T size={12} weight="heavy" color={FRESHNESS_COLOR[f]}>{daysLabel(d)}</T>
         </View>
         <ProgressBar value={freshnessFraction(item)} color={FRESHNESS_COLOR[f]} height={10} marker />
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Avatar id={item.owner_id} name={nameOf(item.owner_id)} url={owner?.avatar_url} size={24} />
-          <T size={14} weight="regular" color={colors.brownLight}>Added by</T>
-          <T size={14} weight="heavy">{isMine ? 'You' : nameOf(item.owner_id)}</T>
-          <T size={12} weight="regular" color={colors.brownLight} style={{ marginLeft: 'auto' }}>{addedAgo(item)}</T>
+          <Avatar id={item.owner_id} name={nameOf(item.owner_id)} url={owner?.avatar_url} size={20} />
+          <T size={12} weight="regular" color={colors.brownLight}>Added by</T>
+          <T size={12} weight="heavy">{isMine ? 'You' : nameOf(item.owner_id)}</T>
+          <T size={10} weight="regular" color={colors.brownLight} style={{ marginLeft: 'auto' }}>{addedAgo(item)}</T>
         </View>
         <View style={{ gap: 6 }}>
-          <T size={14} weight="bold" color={colors.brownLight}>How many left</T>
-          <T size={18} weight="heavy">{leftLabel(item)}</T>
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-            {AMOUNTS.map((a) => {
-              const on = amount >= a.v - 0.01;
-              const exact = Math.abs(amount - a.v) < 0.01;
-              return (
-                <Pressable
-                  key={a.label}
-                  disabled={!isMine}
-                  onPress={() => setAmount(item, a.v)}
-                  style={{ flex: 1, alignItems: 'center', gap: 4 }}
-                >
-                  <View style={{ alignSelf: 'stretch', height: 10, borderRadius: 5, backgroundColor: on ? colors.brown : colors.field, borderWidth: exact ? 2 : 0, borderColor: colors.walnut }} />
-                  <T size={11} weight={exact ? 'heavy' : 'semibold'} color={exact ? colors.ink : colors.brownLight}>{a.label}</T>
-                </Pressable>
-              );
-            })}
-          </View>
-          {!isMine ? <T size={12} weight="regular" color={colors.brownLight}>{`Only ${nameOf(item.owner_id)} can update this.`}</T> : null}
+          <T size={12} weight="bold" color={colors.brownLight}>How many left</T>
+          <T size={15} weight="heavy">{leftLabel(item)}</T>
+          <AmountSlider value={amount} disabled={!isMine} onChange={(value) => setAmount(item, value)} />
+          {!isMine ? <T size={10} weight="regular" color={colors.brownLight}>{`Only ${nameOf(item.owner_id)} can update this.`}</T> : null}
         </View>
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Button small variant="secondary" label="Nutritional info" onPress={() => showNutrition(item)} style={{ flex: 1 }} />
@@ -280,35 +254,19 @@ export default function InventoryScreen() {
   return (
     <Screen onRefresh={load} refreshing={refreshing}>
       <View>
-        <Title size={40}>Pantry</Title>
-        <Pressable onPress={() => push('circle')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <Ionicons name="people-outline" size={16} color={colors.brownLight} />
-          <T size={14} weight="semibold" color={colors.brownLight}>{circle?.name ?? 'Just you · start a circle'}</T>
+        <Title size={32}>Pantry</Title>
+        <Pressable accessibilityRole="button" accessibilityLabel="Open jar" onPress={() => push('circle')} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+          <Ionicons name="people-outline" size={13} color={colors.brownLight} />
+          <T size={14} weight="semibold" color={colors.brownLight}>{circle?.name ?? 'Just you · start a jar'}</T>
         </Pressable>
       </View>
 
-      {/* Buddy stage + check-in banner */}
-      <View style={{ borderRadius: 26, borderWidth: 2, borderColor: colors.walnut, overflow: 'hidden', backgroundColor: '#DCC8A0' }}>
-        <Image source={require('../assets/buddy.png')} style={{ width: '100%', aspectRatio: 342 / 204 }} resizeMode="cover" />
-        <View style={{ padding: 12, paddingTop: 4 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.sage, borderRadius: 16, padding: 10 }}>
-            <View style={{ width: 34, height: 34, borderRadius: 8, backgroundColor: colors.terraTint, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name={staleCount ? 'swap-horizontal' : 'checkmark'} size={20} color={colors.terra} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <T size={15} weight="heavy" color={colors.forest}>{staleCount ? 'Time for a quick check-in' : 'Pantry is up to date'}</T>
-              <T size={12} weight="semibold" color={colors.forest}>
-                {staleCount ? `${plural(staleCount, 'item')} not updated in a week` : 'Check in anytime to keep it that way'}
-              </T>
-            </View>
-            <Pressable onPress={() => push('checkin')} style={{ backgroundColor: colors.input, borderRadius: 18, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 7 }}>
-              <T size={14} weight="heavy">Start</T>
-            </Pressable>
-          </View>
-        </View>
-      </View>
+      <Buddy status={buddy} loading={loading || loadFailed} onAction={() => {
+        if (buddy.action === 'checkin' || buddy.action === 'suggestions') push(buddy.action);
+        else goTab(buddy.action);
+      }} />
 
-      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 3 }}>
         <SearchBar placeholder="Search your pantry" value={search} onChangeText={setSearch} />
         <IconButton icon="options-outline" variant="brown" badge={activeChips.length || undefined} onPress={() => { setDraft(filters); setShowFilters(true); }} />
       </View>
@@ -325,16 +283,10 @@ export default function InventoryScreen() {
       ) : null}
 
       {atRisk.length ? (
-        <Card tone="terra" style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
-          <Ionicons name="alert-circle-outline" size={26} color={colors.terra} />
-          <View style={{ flex: 1 }}>
-            <T size={15} weight="heavy" color={colors.terra}>Likely to go unused</T>
-            <T size={13} weight="regular" color={colors.walnut}>
-              {`${atRisk.slice(0, 3).map((i) => i.name).join(', ')}. Consider using ${atRisk.length === 1 ? 'it' : 'them'} tonight.`}
-            </T>
-            <View style={{ marginTop: 4 }}><TextLink label="See recipes" onPress={() => goTab('meals')} color={colors.terra} /></View>
-          </View>
-        </Card>
+        <Pressable accessibilityRole="button" accessibilityLabel="Find recipes for food likely to go unused" onPress={() => goTab('meals')}><Card tone="terra" style={{ minHeight: 62, flexDirection: 'row', gap: 12, alignItems: 'center', paddingVertical: 8 }}>
+          <Ionicons name="alert-circle-outline" size={32} color={colors.terra} />
+          <View style={{ flex: 1 }}><T size={14} weight="heavy" color={colors.terra}>Likely to go unused</T><T size={13} weight="regular" color={colors.walnut}>{atRisk.slice(0, 2).map((item) => item.name).join(', ')}. Consider using {atRisk.length === 1 ? 'it' : 'them'} tonight.</T></View>
+        </Card></Pressable>
       ) : null}
 
       {loading ? <ActivityIndicator color={colors.green} style={{ marginTop: 20 }} /> : null}
@@ -350,26 +302,26 @@ export default function InventoryScreen() {
       {/* Filters sheet */}
       <Sheet visible={showFilters} onClose={() => setShowFilters(false)}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Title size={32}>Filters</Title>
+          <Title size={27}>Filter & sort</Title>
           <TextLink label="Reset" onPress={() => setDraft(NO_FILTERS)} color={colors.brownLight} />
         </View>
-        <T size={15} weight="heavy">Sort by</T>
+        <T size={13} weight="heavy">Sort by</T>
         <ChipRow>
           {SORTS.map((s) => <Chip key={s.key} label={s.label} selected={draft.sort === s.key} onPress={() => setDraft((d) => ({ ...d, sort: s.key }))} />)}
         </ChipRow>
-        <T size={15} weight="heavy">Freshness</T>
+        <T size={13} weight="heavy">Freshness</T>
         <ChipRow>
           {(['soon', 'week', 'plenty'] as Freshness[]).map((f) => (
             <Chip key={f} label={FRESHNESS_LABEL[f]} dot={FRESHNESS_COLOR[f]} selected={draft.fresh.includes(f)} onPress={() => toggle('fresh', f)} />
           ))}
         </ChipRow>
-        <T size={15} weight="heavy">Food type</T>
+        <T size={13} weight="heavy">Food type</T>
         <ChipRow>
           {FOOD_TYPES.filter((t) => CATEGORY_ORDER.includes(t)).map((t) => (
             <Chip key={t} label={t} selected={draft.types.includes(t)} onPress={() => toggle('types', t)} />
           ))}
         </ChipRow>
-        <T size={15} weight="heavy">Dietary</T>
+        <T size={13} weight="heavy">Dietary</T>
         <ChipRow>
           {DIETS.slice(0, 4).map((d) => (
             <Chip key={d} label={d} selected={draft.diets.includes(d)} onPress={() => toggle('diets', d)} />
@@ -394,13 +346,13 @@ export default function InventoryScreen() {
 
       {/* Nutrition sheet */}
       <Sheet visible={!!nutrition} onClose={() => setNutrition(null)}>
-        <Title size={30}>{nutrition?.item.name ?? ''}</Title>
-        <T size={13} weight="regular" color={colors.brownLight}>Per 100 g · from Open Food Facts</T>
+        <Title size={25}>{nutrition?.item.name ?? ''}</Title>
+        <T size={11} weight="regular" color={colors.brownLight}>Per 100 g · from Open Food Facts</T>
         {nutrition?.loading ? (
           <ActivityIndicator color={colors.green} style={{ marginVertical: 20 }} />
         ) : nutrition?.data ? (
           <Card tone="input" style={{ gap: 0, paddingVertical: 4 }}>
-            <T size={13} weight="regular" color={colors.brownLight} style={{ paddingVertical: 8 }}>{`Closest match: ${nutrition.data.product}`}</T>
+            <T size={11} weight="regular" color={colors.brownLight} style={{ paddingVertical: 8 }}>{`Closest match: ${nutrition.data.product}`}</T>
             {(
               [
                 ['Calories', nutrition.data.kcal, 'kcal'],
@@ -412,8 +364,8 @@ export default function InventoryScreen() {
               ] as [string, number | undefined, string][]
             ).map(([label, v, u]) => (
               <View key={label} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderTopWidth: 1, borderColor: colors.linePaper }}>
-                <T size={15} weight="bold">{label}</T>
-                <T size={15} weight="regular" color={colors.brownLight}>{v === undefined ? '-' : `${v} ${u}`}</T>
+                <T size={13} weight="bold">{label}</T>
+                <T size={13} weight="regular" color={colors.brownLight}>{v === undefined ? '-' : `${v} ${u}`}</T>
               </View>
             ))}
           </Card>
