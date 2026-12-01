@@ -1,4 +1,4 @@
-# ShelfLife
+# ShelfLife 🌱
 
 ShelfLife helps households keep track of the food they buy, share grocery lists, and see what gets used or wasted.
 
