@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import RecipePhoto from '../components/RecipePhoto';
 import { useApp } from '../lib/app';
 import { categorize } from '../lib/categories';
 import { colors, plural } from '../lib/theme';
@@ -95,6 +96,10 @@ export default function RecipeScreen() {
         <T size={12} weight="semibold" color={colors.brownLight}>{fromLabel}</T>
         {recipe.usesSoon ? <Tag label={`Uses ${recipe.usesSoon.toLowerCase()}`} tone="amber" /> : null}
         {recipe.diet_tags.slice(0, 2).map((d) => <Tag key={d} label={cap(d)} tone="sage" />)}
+      </View>
+
+      <View style={{ borderRadius: 18, overflow: 'hidden' }}>
+        <RecipePhoto name={recipe.name} height={150} />
       </View>
 
       <Card style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>

@@ -11,16 +11,28 @@ function load(file, requireLocal) {
 const { colors } = load('../lib/theme.ts');
 const { foodSymbol, foodTone } = load('../lib/foodIcons.ts', () => ({ colors }));
 
-test('every seeded demo recipe resolves to a bundled JPEG instead of an icon fallback', () => {
+test('catalog and demo recipes have dish photos, and custom recipes have a cover', () => {
   const { createFixtures } = load('../lib/demo/fixtures.ts');
-  const { recipePhoto } = load('../lib/recipePhotos.ts', path => path);
-  for (const recipe of createFixtures().recipes) {
-    const photo = recipePhoto(recipe.name);
-    assert.ok(photo, recipe.name);
-    const bytes = fs.readFileSync(require('node:path').resolve(__dirname, '../lib', photo));
-    assert.equal(bytes.readUInt16BE(0), 0xffd8, recipe.name);
+  const { defaultRecipePhoto, recipePhoto } = load('../lib/recipePhotos.ts', path => path);
+  const catalog = fs.readFileSync(require.resolve('../supabase/migrations/20261108000000_v2.sql'), 'utf8');
+  const catalogNames = Array.from(catalog.matchAll(/^\('([^']+)',\r?\n\s*array/gm), match => match[1]);
+  const demoNames = createFixtures().recipes.map(recipe => recipe.name);
+  assert.ok(catalogNames.length > 0, 'Expected recipe names from the catalog migration');
+
+  for (const name of [...catalogNames, ...demoNames]) {
+    const photo = recipePhoto(name);
+    assert.notEqual(photo, defaultRecipePhoto, name);
+    assertBundledJpeg(photo, name);
   }
+  assert.equal(new Set(catalogNames.map(recipePhoto)).size, catalogNames.length);
+  assert.equal(recipePhoto('My family dinner'), defaultRecipePhoto);
+  assertBundledJpeg(defaultRecipePhoto, 'Custom recipe cover');
 });
+
+function assertBundledJpeg(photo, name) {
+  const bytes = fs.readFileSync(require('node:path').resolve(__dirname, '../lib', photo));
+  assert.equal(bytes.readUInt16BE(0), 0xffd8, name);
+}
 
 test('Jar eco score averages active members and compares the correct month', () => {
   const { averageEcoScore } = load('../lib/stats.ts', name => name === './categories' ? { categorize: () => 'Other' } : {});

@@ -29,7 +29,9 @@ export default function SuggestionsScreen() {
       {stats && !stats.suggestions.length ? <EmptyText>No suggestions yet. Keep logging what you use and toss.</EmptyText> : null}
       {stats?.suggestions.length ? <Card tone="field" style={{ padding: 0, gap: 0, overflow: 'hidden', marginTop: 6 }}>
         {stats.suggestions.map((s, index) => <View key={s.title} style={{ flexDirection: 'row', gap: 14, padding: 18, borderTopWidth: index ? 1 : 0, borderColor: colors.linePaper }}>
-          <View style={{ width: 64, height: 64, borderRadius: 16, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.kraft }}><CategoryIcon bare name={s.itemName} category={s.category} size={64} /></View>
+          <View style={{ width: 64, height: 64, borderRadius: 16, borderWidth: 2, borderColor: colors.line, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.kraft }}>
+            <CategoryIcon bare name={s.itemName} category={s.category} size={64} glyphColor={colors.brownLight} />
+          </View>
           <View style={{ flex: 1, gap: 5 }}>
             {s.count ? <T size={11} weight="heavy" color={colors.terra} style={{ letterSpacing: 1 }}>{s.count} {s.count === 1 ? 'ITEM' : 'ITEMS'} {s.category === 'Bakery' ? 'TOSSED' : 'UNUSED'}</T> : null}
             <T size={16} weight="heavy" style={{ lineHeight: 22 }}>{s.title}</T>

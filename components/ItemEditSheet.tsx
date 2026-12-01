@@ -39,7 +39,7 @@ function pretty(s: string) {
 }
 
 export default function ItemEditSheet({
-  visible, draft, onChange, onDone, onClose, rawName, isNew, removeLabel, onRemove, doneLabel = 'Done',
+  visible, draft, onChange, onDone, onClose, rawName, isNew, removeLabel, onRemove, doneLabel = 'Done', receipt = false,
 }: {
   visible: boolean;
   draft: ItemDraft | null;
@@ -51,17 +51,18 @@ export default function ItemEditSheet({
   removeLabel?: string;
   onRemove?: () => void;
   doneLabel?: string;
+  receipt?: boolean;
 }) {
   const days = draft ? daysLeft(draft.expires_at ? `${draft.expires_at}T23:59:59` : null) : null;
   const f = freshness(days);
   const set = (patch: Partial<ItemDraft>) => draft && onChange({ ...draft, ...patch });
 
   return (
-    <Sheet visible={visible} onClose={onClose}>
+    <Sheet visible={visible} onClose={onClose} surface={receipt ? colors.field : undefined}>
       {draft ? (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-            <CategoryIcon name={draft.name} days={days} category={draft.category} size={42} />
+            <CategoryIcon name={draft.name} days={days} category={draft.category} size={42} palette={receipt ? 'receipt' : 'status'} />
             <View style={{ flex: 1, gap: 4 }}>
               <Title size={24} color={colors.ink}>{draft.name || 'New item'}</Title>
               <Tag label={FRESHNESS_LABEL[f]} tone={f === 'soon' ? 'terra' : f === 'week' ? 'amber' : f === 'none' ? 'kraft' : 'sage'} dot />

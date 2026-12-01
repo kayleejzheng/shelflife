@@ -145,9 +145,9 @@ const BUTTONS: Record<ButtonVariant, { bg: string; border: string; text: string 
 };
 
 export function Button({
-  label, onPress, variant = 'primary', icon, disabled, small, large, style, textSize,
+  label, onPress, variant = 'primary', icon, leadingIcon, disabled, small, large, style, textSize,
 }: {
-  label: string; onPress: () => void; variant?: ButtonVariant; icon?: IconName; disabled?: boolean; small?: boolean; large?: boolean; style?: StyleProp<ViewStyle>; textSize?: number;
+  label: string; onPress: () => void; variant?: ButtonVariant; icon?: IconName; leadingIcon?: ReactNode; disabled?: boolean; small?: boolean; large?: boolean; style?: StyleProp<ViewStyle>; textSize?: number;
 }) {
   const b = BUTTONS[variant];
   return (
@@ -165,7 +165,7 @@ export function Button({
         style,
       ]}
     >
-      {icon ? <Ionicons name={icon} size={small ? 16 : large ? 24 : 20} color={b.text} /> : null}
+      {leadingIcon ?? (icon ? <Ionicons name={icon} size={small ? 16 : large ? 24 : 20} color={b.text} /> : null)}
       <T size={textSize ?? (small ? 12 : large ? 20 : 16)} weight="heavy" color={b.text} center style={{ flexShrink: 1 }}>{label}</T>
     </Pressable>
   );
@@ -358,9 +358,10 @@ export function ProfilePhoto({ url, size = 100, dashed }: { url?: string | null;
   );
 }
 
-export function Tag({ label, tone = 'kraft', dot, center }: { label: string; tone?: 'kraft' | 'amber' | 'terra' | 'sage' | 'brown' | 'green'; dot?: boolean; center?: boolean }) {
+export function Tag({ label, tone = 'kraft', dot, center }: { label: string; tone?: 'kraft' | 'amber' | 'terra' | 'sage' | 'brown' | 'green' | 'sand'; dot?: boolean; center?: boolean }) {
   const t = {
     kraft: { bg: colors.kraft, border: colors.line, text: colors.brownLight },
+    sand: { bg: colors.linePaper, border: colors.line, text: colors.brownLight },
     amber: { bg: colors.amberTint, border: colors.amber, text: colors.walnut },
     terra: { bg: colors.terraTint, border: colors.terra, text: colors.terra },
     sage: { bg: colors.sageTint, border: colors.sage, text: colors.forest },
@@ -377,21 +378,32 @@ export function Tag({ label, tone = 'kraft', dot, center }: { label: string; ton
 
 // Category pill used as group headers ("Produce", "Dairy")
 export function CategoryPill({ label, count }: { label: string; count?: number }) {
-  if (count !== undefined) return <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 3, borderRadius: 16, backgroundColor: colors.sageTint }}><CategoryIcon category={label} size={20} /><T size={13} weight="heavy" color={colors.brownLight}>{label}</T><T size={11} color={colors.brownLight}>{count} {count === 1 ? 'item' : 'items'}</T></View>;
+  if (count !== undefined) return (
+    <View style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, paddingLeft: 3, paddingRight: 14, borderRadius: 18, backgroundColor: colors.sage }}>
+      <CategoryIcon category={label} size={34} bare palette="grocery-category" />
+      <T size={15} weight="heavy" color={colors.ink}>{label}</T>
+      <T size={13} weight="bold" color={colors.forest}>{count} {count === 1 ? 'item' : 'items'}</T>
+    </View>
+  );
   return (
-    <View style={{ alignSelf: 'flex-start', backgroundColor: colors.brown, paddingHorizontal: 9, paddingVertical: 2, borderRadius: 7 }}>
-      <T size={10} weight="heavy" color={colors.cream}>{label}</T>
+    <View style={{ alignSelf: 'flex-start', backgroundColor: colors.line, borderWidth: 1, borderColor: colors.bronze, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 9 }}>
+      <T size={12} weight="heavy" color={colors.input}>{label}</T>
     </View>
   );
 }
 
 // Food icon tile (apple for produce, jar for pantry, ...)
-export function CategoryIcon({ category, name, days, size = 36, bare = false }: { category: string; name?: string; days?: number | null; size?: number; bare?: boolean }) {
-  const tone = hasFoodSymbol(name) ? foodTone(days) : foodFallbackTone(category);
+export function CategoryIcon({ category, name, days, size = 36, bare = false, palette = 'status', glyphColor }: { category: string; name?: string; days?: number | null; size?: number; bare?: boolean; palette?: 'status' | 'grocery' | 'grocery-category' | 'receipt'; glyphColor?: string }) {
+  const groceryTile = palette === 'grocery';
+  let tone = hasFoodSymbol(name) ? foodTone(days) : foodFallbackTone(category);
+  if (groceryTile) tone = foodTone(undefined);
+  if (palette === 'grocery-category') tone = foodTone(30);
+  if (palette === 'receipt') tone = foodTone(days === 7 ? 8 : days);
   const key = foodSymbol(name, category) as keyof typeof foodSymbols;
   const paths = foodSymbols[key].length ? foodSymbols[key] : foodSymbols.dairy;
-  return <View accessible={false} style={{ width: size, height: size, borderRadius: size * 0.28, backgroundColor: bare ? 'transparent' : tone.bg, alignItems: 'center', justifyContent: 'center' }}>
-    <Svg pointerEvents="none" width={size} height={size} viewBox="0 0 64 64">{paths.map((path, index) => <Path key={index} d={path.d} fill={path.fill ? tone.fg : 'none'} stroke={path.stroke ? tone.fg : 'none'} strokeWidth={path.width ?? 0} fillRule={path.evenOdd ? 'evenodd' : 'nonzero'} />)}</Svg>
+  const foreground = glyphColor ?? tone.fg;
+  return <View accessible={false} style={{ width: size, height: size, borderRadius: size * (groceryTile ? 0.24 : 0.28), backgroundColor: bare ? 'transparent' : tone.bg, borderWidth: groceryTile ? 1.5 : 0, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' }}>
+    <Svg pointerEvents="none" width={size} height={size} viewBox="0 0 64 64">{paths.map((path, index) => <Path key={index} d={path.d} fill={path.fill ? foreground : 'none'} stroke={path.stroke ? foreground : 'none'} strokeWidth={path.width ?? 0} fillRule={path.evenOdd ? 'evenodd' : 'nonzero'} />)}</Svg>
   </View>;
 }
 
@@ -440,13 +452,13 @@ export function ProgressBar({ value, color = colors.green, height = 8, marker, t
 // ---------- Overlays ----------
 
 // Bottom sheet with grabber (filters, add item, edit item)
-export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+export function Sheet({ visible, onClose, children, surface = colors.background }: { visible: boolean; onClose: () => void; children: ReactNode; surface?: string }) {
   const { bottom } = useSafeAreaInsets();
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Pressable onPress={onClose} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(43,29,20,0.35)' }} />
-        <View style={{ backgroundColor: colors.background, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 22, paddingTop: 10, paddingBottom: Math.max(bottom, 16), gap: 12, maxHeight: '88%' }}>
+        <View style={{ backgroundColor: surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, borderWidth: 1.5, borderColor: colors.line, paddingHorizontal: 22, paddingTop: 10, paddingBottom: Math.max(bottom, 16), gap: 12, maxHeight: '88%' }}>
           <View style={{ alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 4 }} />
           <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled" bounces={false}>
             {children}

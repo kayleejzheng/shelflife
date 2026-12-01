@@ -66,7 +66,6 @@ export default function CookingScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <Pattern />
       <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
-        {/* Photo area: tinted food tile in place of a recipe photo */}
         <View style={{ height: 260, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: colors.line }}>
           <RecipePhoto name={recipe.name} height={260} />
           <View style={{ position: 'absolute', top: insets.top + 6, left: 20 }}>

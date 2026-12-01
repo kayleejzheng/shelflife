@@ -6,15 +6,11 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { Avatar, Button, Card, IconButton, Screen, SectionLabel, T, Title } from '../components/ui';
 import { useApp } from '../lib/app';
 import JarGauge from '../components/JarGauge';
+import JarLogo from '../components/JarLogo';
 import { MonthStat } from '../lib/stats';
 import { colors, plural } from '../lib/theme';
 import { useEcoStats } from '../lib/useEcoStats';
 import suggestionBulb from '../assets/design/suggestion-bulb.json';
-
-function jarMark(name: string) {
-  return name.match(/\b\d+[a-z]\b/i)?.[0].toUpperCase()
-    ?? name.trim().split(/\s+/).slice(0, 2).map((word) => word[0]).join('').toUpperCase();
-}
 
 function SuggestionsIcon() {
   return (
@@ -55,6 +51,7 @@ export default function ProfileScreen() {
   }
 
   const ideas = stats?.suggestions.length ?? 0;
+  const jarPhoto = members.find((member) => member.id === circle?.created_by)?.avatar_url;
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
@@ -109,13 +106,7 @@ export default function ProfileScreen() {
       <SectionLabel>My Jars</SectionLabel>
       <Pressable accessibilityRole="button" accessibilityLabel="Open jar" onPress={() => push('circle')}>
         <Card tone="input" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderColor: colors.sage }}>
-          <JarGauge width={24} height={28} fill={0}>
-            {circle ? (
-              <View style={{ minWidth: 15, height: 11, paddingHorizontal: 2, borderRadius: 3, borderWidth: 0.5, borderColor: colors.forest, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center' }}>
-                <T size={6.5} weight="heavy" color={colors.forest}>{jarMark(circle.name)}</T>
-              </View>
-            ) : null}
-          </JarGauge>
+          {circle ? <JarLogo name={circle.name} photoUrl={jarPhoto} size={32} /> : <JarGauge width={24} height={28} fill={0} />}
           <T size={13} weight="heavy" style={{ flex: 1 }}>{circle ? circle.name : 'Join or create a jar'}</T>
           <T size={12} weight="regular" color={colors.forest}>{circle ? plural(members.length, 'person', 'people') : ''}</T>
           {!circle ? <Ionicons name="add" size={17} color={colors.walnut} /> : null}

@@ -1,6 +1,6 @@
 // Circle: hero sign, join requests (owner), ingredient requests (Share / Not now), members, activity.
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Image, Share, View } from 'react-native';
+import { Alert, Share, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { jarMessage } from '../lib/jarTerminology';
 import { useApp } from '../lib/app';
@@ -8,6 +8,7 @@ import { matchesIngredient } from '../lib/categories';
 import { colors, plural, timeAgo } from '../lib/theme';
 import { useEcoStats } from '../lib/useEcoStats';
 import JarGauge from '../components/JarGauge';
+import JarLogo from '../components/JarLogo';
 import MemberBadge from '../components/MemberBadge';
 import { fraction } from '../lib/items';
 import {
@@ -26,18 +27,14 @@ export default function CircleScreen() {
   return <CircleDetail key={circle.id} />;
 }
 
-function Hero({ name, count, role }: { name: string; count: number; role: string }) {
-  const { circle, members } = useApp();
+function Hero({ name, count, role, photoUrl }: { name: string; count: number; role: string; photoUrl?: string | null }) {
   const { stats } = useEcoStats();
   const score = stats?.jarScore;
-  const owner = members.find(member => member.id === circle?.created_by);
-  const initials = name.match(/\b\d+[a-z]\b/i)?.[0].toUpperCase() ?? name.split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase();
   const change = score?.current != null && score.previous != null ? score.current - score.previous : null;
   return (
     <Card tone="field" style={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 12, borderRadius: 20 }}>
       <JarGauge width={62} height={94} fill={0}>
-        {owner?.avatar_url ? <Image accessibilityLabel={`${owner.display_name ?? 'Jar owner'} profile photo`} source={{ uri: owner.avatar_url }} style={{ width: 42, height: 48, borderRadius: 9 }} />
-          : <View style={{ width: 40, height: 44, borderWidth: 1, borderColor: colors.forest, borderRadius: 9, backgroundColor: colors.sageTint, alignItems: 'center', justifyContent: 'center' }}><T size={18} weight="heavy" color={colors.forest}>{initials}</T></View>}
+        <JarLogo name={name} photoUrl={photoUrl} size={42} />
       </JarGauge>
       <View style={{ flex: 1, gap: 6 }}>
         <T size={16} weight="heavy" color={colors.forest}>{name}</T>
@@ -55,6 +52,7 @@ function CircleDetail() {
   const { supabase, userId, circle, members, pop, refresh, nameOf, logActivity } = useApp();
   const c = circle!;
   const isOwner = c.created_by === userId;
+  const jarPhoto = members.find((member) => member.id === c.created_by)?.avatar_url;
   const [joinRequests, setJoinRequests] = useState<JoinRequest[]>([]);
   const [requests, setRequests] = useState<IngredientRequest[]>([]);
   const [hidden, setHidden] = useState<string[]>([]);
@@ -194,7 +192,7 @@ function CircleDetail() {
   if (renaming && isOwner) return (
     <Screen footer={<Button label={saving ? 'Saving...' : 'Save changes'} disabled={saving} onPress={saveJar} />}>
       <Header title="Jars" onBack={() => setRenaming(false)} />
-      <View style={{ alignItems: 'center', marginVertical: 12 }}><Avatar id={c.id} name={c.name} size={88} /></View>
+      <View style={{ alignItems: 'center', marginVertical: 12 }}><JarLogo name={c.name} photoUrl={jarPhoto} size={96} /></View>
       <Field label="Jar name" value={editName} onChangeText={setEditName} hint="Shown to everyone in your jar" />
       <Card tone="field"><T size={12} color={colors.brownLight}>Invite code</T><T weight="heavy" style={{ letterSpacing: 2 }}>{c.invite_code}</T><Button small variant="secondary" label="Share invite code" onPress={invite} /></Card>
       <T size={12} weight="heavy">Who’s in it?</T><ChipRow>{CIRCLE_KINDS.map((kind) => <Chip key={kind.key} label={kind.key} icon={kind.icon} selected={editKind === kind.key} onPress={() => setEditKind(kind.key)} />)}</ChipRow>
@@ -209,7 +207,7 @@ function CircleDetail() {
     <>
       <Screen onRefresh={load} refreshing={refreshing}>
         <Header title="Jars" onBack={pop} right={isOwner ? <IconButton icon="settings-outline" label="Jar settings" onPress={openSettings} /> : undefined} />
-        <Hero name={c.name} count={members.length} role={isOwner ? 'Owner' : 'Member'} />
+          <Hero name={c.name} count={members.length} role={isOwner ? 'Owner' : 'Member'} photoUrl={jarPhoto} />
 
         {joinRequests.map((r) => (
           <Card key={r.id} tone="amber" style={{ gap: 10 }}>

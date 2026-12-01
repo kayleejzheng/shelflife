@@ -2,11 +2,11 @@ import { colors } from './theme';
 
 // Keyword-specific shapes from icons.pdf; categories remain database values.
 const keywords: [RegExp, string][] = [
-  [/strawberr/i, 'strawberry'], [/banana/i, 'banana'], [/watermelon|melon/i, 'watermelon'],
+  [/strawberr/i, 'strawberry'], [/banana/i, 'banana'], [/watermelon|melon|\b(?:lemon|lime)s?\b/i, 'watermelon'],
   [/grape/i, 'grapes'], [/spinach|lettuce|kale|basil|herb|salad/i, 'leaf'],
   [/carrot/i, 'carrot'], [/apple/i, 'apple'], [/milk|cream/i, 'milk'], [/egg/i, 'egg'],
   [/yogurt/i, 'yogurt'], [/butter/i, 'butter'], [/cheese|cheddar|feta|parmesan/i, 'cheese'],
-  [/croissant/i, 'croissant'], [/bread|sourdough|toast/i, 'bread'], [/pasta|noodle|spaghetti/i, 'pasta'],
+  [/croissant/i, 'croissant'], [/bread|sourdough|toast|bagel/i, 'bread'], [/pasta|noodle|spaghetti/i, 'pasta'],
   [/rice|quinoa/i, 'rice'], [/wheat|flour|oat|cereal/i, 'wheat'], [/oil|vinegar/i, 'oil'],
   [/canned|soup|broth/i, 'can'], [/bean|lentil/i, 'bean'], [/nut|almond|walnut/i, 'nut'],
 ];
