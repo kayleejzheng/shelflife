@@ -1,28 +1,29 @@
-# Receipt scanning setup
+# Deploy the ShelfLife backend
 
-Receipt images are sent from the app to the `scan-receipt` Supabase Edge Function. The function calls Gemini 3.8 Flash with the image and returns cleaned food items, non-food/uncertain review lines, and a validated purchase date. The Gemini key is server-only.
+The app sends receipt photos to the `scan-receipt` Supabase Edge Function. The function calls the Gemini model configured in `index.ts` and returns food items, non-food and uncertain entries for review, and the purchase date when it can be determined.
 
-## Deploy
+Use a Supabase account with access to the target project. Run the commands from the repository root.
 
-1. Create an API key in Google AI Studio.
-2. Set it as a Supabase Edge Function secret (replace the placeholder locally; do not commit the key):
-
-   ```sh
-   npx supabase secrets set GEMINI_API_KEY=YOUR_KEY --project-ref YOUR_PROJECT_REF
-   ```
-
-3. Apply the new database migration, including the purchase-date and monthly-reminder columns/functions:
+1. Sign in and link the project. Replace `YOUR_PROJECT_REF` with the target project's reference ID.
 
    ```sh
-   npx supabase db push --project-ref YOUR_PROJECT_REF
+   npx supabase login
+   npx supabase link --project-ref YOUR_PROJECT_REF
    ```
 
-4. Deploy the scanner Edge Function:
+2. Preview the pending migrations, then apply them to the linked project. The migrations include the purchase date and monthly reminder database changes.
+
+   ```sh
+   npx supabase db push --remote --dry-run
+   npx supabase db push --remote
+   ```
+
+3. Create a Gemini API key in Google AI Studio. In the Supabase dashboard, add `GEMINI_API_KEY` under **Edge Functions → Secrets**. Keep the key in Supabase. Expo's `EXPO_PUBLIC_` variables are visible in the client bundle. [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets)
+
+4. Deploy the scanner and confirm the app points to the same Supabase project in `.env.local`.
 
    ```sh
    npx supabase functions deploy scan-receipt --project-ref YOUR_PROJECT_REF
    ```
 
-5. Remove the old `OCR_SPACE_KEY` Edge Function secret after confirming the deployment works.
-
-The Gemini key belongs only in Supabase secrets. Never use an `EXPO_PUBLIC_` variable or put it in app code. The function limits image payload size, validates Gemini's structured output, treats uncertain lines as reviewable, and keeps a deterministic non-food keyword filter as a fallback.
+After deployment, sign in and scan a receipt with both groceries and a household item. Check that the review separates the entries and that the selected groceries save to the pantry. If scanning fails, check the deployed function's logs and confirm the secret is set in the target project.
