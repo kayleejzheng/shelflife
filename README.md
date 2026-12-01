@@ -10,23 +10,29 @@ ShelfLife helps households keep track of the food they buy, share grocery lists,
 
 ## Run locally
 
-Use Node.js 22.13+ on the 22.x LTS line or Node.js 24.3+ on the 24.x LTS line, with npm. You'll also need access to a Supabase project with the ShelfLife migrations applied.
+Install Git and Node.js 22.13+ on the 22.x LTS line or Node.js 24.3+ on the 24.x LTS line. Install Expo Go on the phone you'll use. You'll also need access to a Supabase project with the ShelfLife migrations applied.
 
-1. Install the locked dependencies from the repository root.
+1. Clone the repository and install the locked dependencies.
 
    ```sh
+   git clone --branch main https://github.com/kayleejzheng/shelflife.git
+   cd shelflife
    npm ci
    ```
 
 2. Copy [`.env.example`](.env.example) to `.env.local` in the repository root. Set `EXPO_PUBLIC_SUPABASE_URL` to your project URL and `EXPO_PUBLIC_SUPABASE_KEY` to its **publishable** key. Both values are bundled into the app. Keep Gemini and Supabase admin keys on the server. [Supabase API keys](https://supabase.com/docs/guides/getting-started/api-keys)
 
-3. Start Expo and open the app on a device or simulator. Use `npm run web` for a browser preview. Check reminder delivery on a mobile device.
+3. Start Expo in tunnel mode and leave the terminal open while using the app.
 
    ```sh
-   npm start
+   npx expo start --tunnel
    ```
 
-Sign in or create an account through the app. For a new backend or an update to an existing one, follow the [Supabase deployment guide](supabase/functions/scan-receipt/README.md) to apply migrations, set the Gemini secret, and deploy `scan-receipt`.
+4. Scan the terminal's QR code to open ShelfLife in Expo Go. On a physical iPhone, run `npx expo login` and sign in to Expo Go with the same Expo account. [Expo device setup](https://docs.expo.dev/get-started/start-developing/#open-the-app-on-your-device)
+
+5. Sign in to ShelfLife or create an account. For a team demo, get the demo login and the matching Supabase URL and publishable key from a teammate. The data is already in that Supabase project.
+
+Use `npm run web` for a browser preview. Check reminder delivery on a mobile device. For a new backend or an update to an existing one, follow the [Supabase deployment guide](supabase/functions/scan-receipt/README.md) to apply migrations, set the Gemini secret, and deploy `scan-receipt`.
 
 ## Project layout
 
