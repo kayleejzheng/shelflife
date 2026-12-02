@@ -181,13 +181,24 @@ export default function ScanScreen({ onSaved, onImmersiveChange }: { onSaved: ()
   async function saveAll() {
     if (!items.length) return;
     setSaving(true);
-    const { error } = await supabase.from('items').insert(
-      items.map((it) => ({ name: it.name, quantity: it.quantity, unit: it.unit, expires_at: it.expires_at, category: it.category,
+    const optionalColumns = new Set(['is_food', 'purchased_at', 'purchase_date_source']);
+    const rows = items.map((it) => ({ name: it.name, quantity: it.quantity, unit: it.unit, expires_at: it.expires_at, category: it.category,
         ...(typeof it.is_food === 'boolean' ? { is_food: it.is_food } : {}),
-        ...(receiptScanned && purchasedAt ? { purchased_at: purchasedAt, purchase_date_source: purchaseDateAssumed ? 'receipt_assumed_today' : 'receipt' } : {}) }))
-    );
+        ...(receiptScanned && purchasedAt ? { purchased_at: purchasedAt, purchase_date_source: purchaseDateAssumed ? 'receipt_assumed_today' : 'receipt' } : {}) }));
+    let rowsToSave = rows;
+    let result = await supabase.from('items').insert(rowsToSave);
+    while (result.error) {
+      const missingColumn = result.error.message.match(/Could not find the '([^']+)' column of 'items' in the schema cache/i)?.[1];
+      if (!missingColumn || !optionalColumns.has(missingColumn)) break;
+      rowsToSave = rowsToSave.map((row) => {
+        const compatibleRow = { ...row };
+        delete compatibleRow[missingColumn as keyof typeof compatibleRow];
+        return compatibleRow;
+      });
+      result = await supabase.from('items').insert(rowsToSave);
+    }
     setSaving(false);
-    if (error) return Alert.alert('Save failed', error.message);
+    if (result.error) return Alert.alert('Save failed', result.error.message);
     logActivity(`${nameOf(userId)} added ${plural(items.length, 'item')}`);
     setItems([]);
     setSkipped([]);
